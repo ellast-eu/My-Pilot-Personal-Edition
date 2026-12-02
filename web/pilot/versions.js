@@ -6,6 +6,7 @@
  * Une ligne par version, de la plus récente à la plus ancienne ; le détail est dans CHANGELOG.md.
  */
 window.persoVersions=[
+ ["0.23.0","Application Android complète : interface embarquée, données sur le téléphone, travail hors ligne, synchronisation avec votre serveur comme un ordinateur."],
  ["0.22.0","Base My Pilot Pro 1.16-public. Licence GNU GPL v3 ou ultérieure, comme la pro."],
  ["0.21.0","Application Android : l'interface de votre serveur en plein écran, exports et imports de fichiers, bouton Retour. Exports au nom de la perso."],
  ["0.20.0","Base My Pilot Pro 1.12-public : Options dans le bandeau et en six sections, échéance qui dit si c'est un engagement ou un rappel, calcul de charge, profils d'import ; plus d'onglet Rapport."],

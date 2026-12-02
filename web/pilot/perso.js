@@ -394,13 +394,14 @@ window.persoBlocReglages=function(){
           return '<div>'+esc(it.label)+' <span class="mono" style="font-size:11px;color:var(--encre-3)">'+esc(SOURCE_LIB[it.source]||it.source)+'</span>'+val(it)+'</div>';
         }).join("")+'</div>';
     }).join("")
-    +'<div class="ligne" style="margin-top:12px"><button class="b" data-pp="reglages">Modifier les réglages</button>'
-      +(!app && SyncDist.auth?'<button class="b creux" data-pp="deconnexion">Se déconnecter</button>':'')+'</div>'
+    +(d.items.length||(!app && SyncDist.auth)?'<div class="ligne" style="margin-top:12px">'
+      +(d.items.length?'<button class="b" data-pp="reglages">Modifier les réglages</button>':'')
+      +(!app && SyncDist.auth?'<button class="b creux" data-pp="deconnexion">Se déconnecter</button>':'')+'</div>':'')
     +'<div class="puce-lbl" style="margin:14px 0 4px">'+"Informations"+'</div><div class="diag">'
       +d.readonly.map(function(x){ return '<div>'+esc(x.label)+'<b style="font-weight:400">'+esc(x.value)+'</b></div>' }).join("")
     +'</div>'
-    +'<div class="note-aide">Une valeur saisie ici est enregistrée sur '+(app?"cet appareil":"ce serveur")+' et l\'emporte sur le fichier .env ; '
-      +'elle n\'est pas synchronisée. Les secrets ne sont jamais réaffichés.'+(app?"":" Les réglages du fichier .env lus par Docker au démarrage restent à modifier dans ce fichier.")+'</div>'
+    +(d.items.length?'<div class="note-aide">Une valeur saisie ici est enregistrée sur '+(app?"cet appareil":"ce serveur")+' et l\'emporte sur le fichier .env ; '
+      +'elle n\'est pas synchronisée. Les secrets ne sont jamais réaffichés.'+(app?"":" Les réglages du fichier .env lus par Docker au démarrage restent à modifier dans ce fichier.")+'</div>':'')
   +'</div></div>';
 };
 function champReglage(it){
@@ -646,8 +647,10 @@ var ROLE_LIB={proprietaire:"propriétaire",membre:"membre",lecteur:"lecteur"};
 window.persoBlocPartage=function(){
   if(!Partage.charge){ Partage.charge=true; majPartage() }
   var titre='<div class="bloc" style="margin-top:18px"><div class="bloc-tete"><h2>Partage</h2></div><div class="bloc-corps">';
-  if(Partage.indispo) return titre+'<div class="note-aide" style="margin:0">Les espaces partagés se créent et se rejoignent depuis l\'application de bureau. '
-    +'Ce serveur les héberge chiffrés : il ne peut pas en lire le contenu.</div></div></div>';
+  if(Partage.indispo) return titre+'<div class="note-aide" style="margin:0">'+(SyncDist.plateforme==="android"
+    ?'Les espaces partagés ne sont pas encore disponibles sur Android : ils se créent et se rejoignent depuis l\'application de bureau.'
+    :'Les espaces partagés se créent et se rejoignent depuis l\'application de bureau. Ce serveur les héberge chiffrés : il ne peut pas en lire le contenu.')
+    +'</div></div></div>';
   var st=Partage.st;
   if(!st) return titre+'<div class="note-aide" style="margin:0">Chargement…</div></div></div>';
   var id=st.identite, h='<div class="diag" style="margin-bottom:10px">'
@@ -1877,7 +1880,7 @@ function accueillir(){
      {txt:"Découvrir l’application",droite:true,fn:function(){ vu(); fermerModale(); if(window.ouvrirAide) window.ouvrirAide("prise-en-main") }}]);
 }
 api("health").then(function(h){
-  if(h.ok){ Sync.version=h.body.version; Sync.schema=h.body.schema; APP_VERSION=h.body.version; SyncDist.mode=h.body.mode||""; SyncDist.auth=!!h.body.auth;
+  if(h.ok){ Sync.version=h.body.version; Sync.schema=h.body.schema; APP_VERSION=h.body.version; SyncDist.mode=h.body.mode||""; SyncDist.auth=!!h.body.auth; SyncDist.plateforme=h.body.plateforme||"";
     if(h.body.firstRun) setTimeout(premierAcces,1200) }
   return api("docs/"+DOC);
 }).then(function(r){
