@@ -5,16 +5,22 @@
 // interceptés par shim.js, avec le code du serveur lui-même : db.js (base, fusion à l'écriture),
 // sync.js (synchronisation par jeton avec votre serveur), fusion.js.
 //
-// Absent sur Android, et dit comme tel à l'interface : espaces partagés, exécution des veilles,
-// Claude Code, instantanés de la base (l'export JSON les remplace).
+// Espaces partagés : espaces.js du serveur, tel quel, avec chiffre.js en variante Android (mêmes
+// formats : un espace chiffré ici s'ouvre sur l'ordinateur, et inversement).
+// Claude : relayé vers votre serveur (même jeton que la synchronisation).
+// Absent sur Android, et dit comme tel à l'interface : exécution des veilles (le serveur s'en charge),
+// instantanés de la base (l'export JSON les remplace).
 import { Store } from './server/db.js';
 import { SyncEngine } from './server/sync.js';
+import { Espaces } from './server/espaces.js';
 
 const DOC_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;     // comme server.js
 
 function demarrer() {
   const store = new Store('mypilot.db');
   const sync = new SyncEngine(store, { log: m => console.log('[synchro]', m) }).start();
+  // les espaces se créent chez le serveur de synchronisation privée, comme depuis l'application de bureau
+  const espaces = new Espaces(store, { configPrivee: () => sync.config(), log: m => console.log('[espaces]', m) }).start();
   const version = window.MP_VERSION || '?';
 
   const rep = (status, body) => ({ status, body });
@@ -77,7 +83,7 @@ function demarrer() {
         readonly: [
           { label: 'Données', value: 'base de l\'application, sur ce téléphone' },
           { label: 'Synchronisation', value: 'Options › Fichier, bloc Synchronisation : adresse de votre serveur et jeton' },
-          { label: 'Claude Code', value: 'non disponible sur Android' },
+          { label: 'Claude', value: 'par votre serveur (jeton de synchronisation)' },
         ],
       });
       return erreur(400, 'bad_request', 'Pas de réglages à modifier sur Android : la synchronisation se règle dans son bloc.');
@@ -90,10 +96,7 @@ function demarrer() {
         + 'et la synchronisation garde une copie sur votre serveur.');
     }
 
-    if (parts[0] === 'claude') {
-      if (parts[1] === 'status' && m === 'GET') return rep(200, { available: false, reason: 'android', message: 'Claude Code ne fonctionne pas sur Android' });
-      return erreur(503, 'not_installed', 'Claude Code n\'est pas disponible sur Android');
-    }
+    if (parts[0] === 'claude') return claude(parts[1] === 'status' ? 'status' : '', m, corps);
 
     if (parts[0] === 'veilles') {
       if (parts[1] === 'info' && m === 'GET') return rep(200, { executeur: 'serveur', mode: 'android', appareil: 'Android' });
@@ -101,8 +104,60 @@ function demarrer() {
         + 'Les essais se font depuis le serveur ou l\'application de bureau.');
     }
 
-    if (parts[0] === 'partage') return absent('Les espaces partagés ne sont pas encore disponibles sur Android');
+    if (parts[0] === 'partage') return partage(parts.slice(1), m, q, corps || {});
     if (parts[0] === 'changelog') return rep(200, '');
+    return absent('Route inconnue');
+  }
+
+  /**
+   * Claude : Claude Code ne fonctionne pas sur Android ; la demande part vers votre serveur, qui l'exécute
+   * avec votre abonnement. Même jeton que la synchronisation (serveur 0.24 ou plus récent).
+   */
+  async function claude(route, m, corps) {
+    const etat = route === 'status';
+    const indispo = (raison, message) => etat ? rep(200, { available: false, reason: raison, message, via: 'serveur' }) : erreur(503, raison, message);
+    const c = sync.config();
+    if (!c.url || !c.token) return indispo('android', 'Sur Android, Claude passe par votre serveur : réglez d\'abord la synchronisation (Options › Fichier).');
+    if (!etat && m !== 'POST') return absent('Route inconnue');
+    let r;
+    try {
+      r = await fetch(c.url + '/api/claude' + (etat ? '/status' : ''), {
+        method: etat ? 'GET' : 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + c.token },
+        body: etat ? undefined : JSON.stringify(corps || {}),
+      });
+    } catch (e) {
+      return indispo('unreachable', 'Serveur injoignable : sur Android, Claude passe par votre serveur.');
+    }
+    let b = null; try { b = await r.json(); } catch {}
+    if (r.status === 401) return indispo('serveur_ancien', 'Votre serveur refuse le jeton pour Claude : mettez-le à jour (version 0.24 ou plus récente).');
+    if (etat && r.ok && b) return rep(200, { ...b, via: 'serveur' });
+    return rep(r.status, b || { error: 'http_' + r.status, message: 'Le serveur a répondu ' + r.status });
+  }
+
+  /** Espaces partagés : mêmes routes que server.js (apiPartage), même traduction des erreurs. */
+  async function partage(parts, m, q, b) {
+    const ok = async fn => {
+      try { return rep(200, await fn()); }
+      catch (e) {
+        const st = { bad_request: 400, forbidden: 403, not_found: 404 }[e.code] || (e.status === 429 ? 429 : e.status ? 502 : 400);
+        return erreur(st, e.code || 'partage', e.message);
+      }
+    };
+    if (!parts.length && m === 'GET') return rep(200, espaces.status());
+    if (parts[0] === 'identite' && m === 'PUT') return ok(() => espaces.setIdentite(b));
+    if (parts[0] === 'espaces' && !parts[1] && m === 'POST') return ok(() => espaces.creer(b.nom));
+    if (parts[0] === 'rejoindre' && m === 'POST') return ok(() => espaces.rejoindre(b.lien));
+    if (parts[0] === 'sync' && m === 'POST') { await espaces.run('manuel'); return rep(200, espaces.status()); }
+    if (parts[0] === 'recues' && !parts[1] && m === 'GET') return rep(200, espaces.recues({ limit: +q.get('limit') || 100 }));
+    if (parts[0] === 'recues' && parts[1] === 'vues' && m === 'POST') return rep(200, espaces.marquerVues(b.ids));
+    if (parts[0] === 'notifications' && m === 'PUT') return rep(200, espaces.notifications(!!b.systeme));
+    if (parts[0] === 'espaces' && parts[1]) {
+      const id = parts[1];
+      if (parts[2] === 'invitations' && m === 'POST') return ok(() => espaces.inviter(id, b));
+      if (parts[2] === 'membres' && parts[3] && parts[4] === 'retirer' && m === 'POST') return ok(() => espaces.retirer(id, parts[3]));
+      if (parts[2] === 'quitter' && m === 'POST') return ok(() => espaces.quitter(id, b));
+    }
     return absent('Route inconnue');
   }
 
@@ -115,7 +170,7 @@ function demarrer() {
     }
   }
 
-  window.__mpServeur = { traiter: traiterSur, store, sync };
+  window.__mpServeur = { traiter: traiterSur, store, sync, espaces };
   return window.__mpServeur;
 }
 

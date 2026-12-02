@@ -691,7 +691,7 @@ window.persoBlocPartage=function(){
     +'<button class="b creux" data-pt="rejoindre">Rejoindre un espace</button>'
     +(st.espaces.length?'<button class="b creux" data-pt="sync">Synchroniser les espaces</button>':"")
   +'</div>'
-  +(st.espaces.length?'<div class="ligne" style="margin-top:10px"><label style="font-size:13.5px;display:flex;gap:6px;align-items:center">'
+  +(st.espaces.length&&SyncDist.plateforme!=="android"?'<div class="ligne" style="margin-top:10px"><label style="font-size:13.5px;display:flex;gap:6px;align-items:center">'
     +'<input type="checkbox" id="ptNotif"'+(st.notifications&&st.notifications.systeme===false?"":" checked")+'> '
     +'Notification du système quand un membre partage, modifie ou cristallise une idée (application en arrière-plan)</label></div>':"")
   +'<div class="note-aide">Un espace partagé est hébergé par votre serveur et chiffré de bout en bout : le serveur ne voit que des fiches illisibles. '
@@ -1298,7 +1298,7 @@ function majEtatClaudeVeille(){
   var z=$("#veClaudeEtat"); if(!z) return;
   var exe=($("#veExe")||{}).value;
   if(VE.info && exe===VE.info.executeur){
-    api("claude/status").then(function(r){ var ok=r.ok&&r.body.available; z.innerHTML=ok?'<b style="color:var(--vert)">Claude Code est prêt ici.</b>'
+    api("claude/status").then(function(r){ var ok=r.ok&&r.body.available; z.innerHTML=ok?'<b style="color:var(--vert)">'+(r.body.via==="serveur"?"Claude est prêt, par votre serveur.":"Claude Code est prêt ici.")+'</b>'
       :'<b style="color:var(--rouge)">Claude Code n\'est pas disponible ici</b> : la veille tournera sans ces opérations (voir Options, Idées et Claude).' });
   } else z.textContent="Claude Code doit être installé et connecté sur l'exécutant choisi ; sinon la veille tourne sans ces opérations.";
 }

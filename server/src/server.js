@@ -122,6 +122,12 @@ export function createApp(opts = {}) {
       const h = req.headers.authorization || '';
       return h.startsWith('Bearer ') && safeEqual(h.slice(7), jeton);
     }
+    // Claude pour les applications qui ne peuvent pas exécuter Claude Code (Android) : même jeton que la
+    // synchronisation, qui donne déjà accès à toutes les données privées ; seulement ces deux routes
+    if (jeton && (url.pathname === '/api/claude' || url.pathname === '/api/claude/status')) {
+      const h = req.headers.authorization || '';
+      if (h.startsWith('Bearer ')) return safeEqual(h.slice(7), jeton);
+    }
     if (!mdp) return true;
     if (parSession(req)) return true;
     const h = req.headers.authorization || '';           // Basic reste accepté pour les scripts (curl…)

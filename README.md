@@ -124,11 +124,13 @@ Protections de l'application :
 
 `android/` contient l'application Android complète, comme l'application de bureau : **l'interface est embarquée** (pilotage, aide, Cristallisoir), **les données sont sur le téléphone** (base SQLite), l'application **fonctionne sans réseau** et **se synchronise avec votre serveur** par le jeton, exactement comme un ordinateur.
 
-Comment : l'application de bureau lance un serveur Node.js local ; Android ne sait pas exécuter Node.js. L'APK embarque donc le code du serveur lui-même — `server/src/db.js`, `sync.js`, `fusion.js`, sans copie ni réécriture — exécuté dans la page par `android/web/serveur-local.js`. Seul ce qui dépend de la plateforme change : `server/src/plateforme.js` est remplacé par `android/web/plateforme.js`, qui passe par la base SQLite du téléphone (pont Java). La synchronisation part par le pont réseau Java : votre serveur n'a rien à changer.
+Comment : l'application de bureau lance un serveur Node.js local ; Android ne sait pas exécuter Node.js. L'APK embarque donc le code du serveur lui-même — `server/src/db.js`, `sync.js`, `fusion.js`, `espaces.js`, sans copie ni réécriture — exécuté dans la page par `android/web/serveur-local.js`. Seul ce qui dépend de la plateforme change : `plateforme.js` (base SQLite du téléphone, par un pont Java) et `chiffre.js` ont une variante Android. Synchronisation, espaces et Claude passent par le pont réseau Java.
 
 - **Premier lancement** : l'application s'ouvre vide, sans rien demander. Pour retrouver vos données : Options › Fichier › Synchronisation › Configurer, puis l'adresse du serveur (la racine, `https://…`) et le jeton (`SYNC_TOKEN`). Tout arrive à la première synchronisation.
 - **Hors ligne** : on travaille normalement ; ce qui a été modifié part au retour du réseau (toutes les 30 s, après chaque modification, et au retour dans l'application). Fusion champ par champ et journal des conflits, comme sur l'ordinateur.
-- **Pas encore sur Android** : espaces partagés (ils se créent et se rejoignent depuis l'application de bureau), Claude Code (il ne fonctionne pas sur Android), exécution des veilles (le serveur les exécute ; leurs fiches arrivent par la synchronisation), instantanés de la base (export JSON et copie sur le serveur à la place).
+- **Espaces partagés** : comme sur l'ordinateur — créer, inviter, rejoindre, « mon autre appareil ». `espaces.js` du serveur s'exécute tel quel ; seul le chiffrement a sa variante Android (`android/web/chiffre.js`, bibliothèques noble, licence MIT), aux formats identiques : un espace chiffré par le téléphone s'ouvre sur l'ordinateur, et inversement.
+- **Claude** : Claude Code ne fonctionne pas sur Android ; les demandes partent vers votre serveur, qui les exécute avec votre abonnement, avec le même jeton que la synchronisation. Il faut un serveur en **0.24 ou plus récent** (le jeton n'y ouvre que `/api/claude` et `/api/claude/status`, en plus de la synchronisation).
+- **Pas sur Android** : exécution des veilles (le serveur les exécute ; leurs fiches arrivent par la synchronisation), instantanés de la base (export JSON et copie sur le serveur à la place), notifications du système.
 - Exports : Android demande où enregistrer le fichier. Imports : sélecteur de fichiers du système. Bouton Retour : ferme d'abord la fenêtre ouverte. Liens extérieurs : dans le navigateur.
 - Android 6 minimum. Installation hors Play Store : autoriser « Installer des applications inconnues » pour l'application qui ouvre l'APK.
 
@@ -140,7 +142,7 @@ ANDROID_KEYSTORE=~/cles/mypilot.p12 ANDROID_KEYSTORE_PASS=… android/build.sh
 # → dist/my-pilot-personal-edition-v<VERSION>.apk
 ```
 
-`server/test/android.test.js` fait tourner le code du serveur sur la plateforme Android (pont simulé) : un changement du serveur qui casserait l'application Android se voit dans les tests.
+`server/test/android.test.js` fait tourner le code du serveur sur la plateforme Android (pont simulé) — synchronisation, hors ligne, fusion, chiffrement croisé avec Node.js, espace partagé entre un téléphone et un ordinateur : un changement du serveur qui casserait l'application Android se voit dans les tests. `android/web/vendor/regrouper-noble.sh` régénère les bibliothèques de chiffrement (versions figées).
 
 **La clé de signature ne se perd pas** : une mise à jour doit être signée avec la même clé, sinon Android refuse de l'installer par-dessus. Elle reste hors du dépôt (`*.p12` est ignoré par git).
 

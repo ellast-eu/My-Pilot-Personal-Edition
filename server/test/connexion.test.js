@@ -118,3 +118,15 @@ test('synchronisation : motifs côté application (proxy Basic, portail web, jet
   assert.match(await motifRefus(rep(401, { 'content-type': 'application/json' }, JSON.stringify({ error: 'login_required', message: 'Connexion requise' }))),
     /interface web, pas à la synchronisation/);
 });
+
+test('Claude par le jeton de synchronisation (application Android) : ces routes seulement', () => avecServeur({ syncToken: 'jeton-de-synchro-0123456789' }, async (base) => {
+  const bon = { authorization: 'Bearer jeton-de-synchro-0123456789' }, faux = { authorization: 'Bearer mauvais-jeton-000000' };
+  const st = await fetch(base + '/api/claude/status', { headers: bon });
+  assert.equal(st.status, 200);
+  assert.equal(typeof (await st.json()).available, 'boolean');
+  assert.equal((await fetch(base + '/api/claude/status', { headers: faux })).status, 401);
+  // le jeton n'ouvre rien d'autre que la synchronisation et Claude
+  assert.equal((await fetch(base + '/api/docs/pilot', { headers: bon })).status, 401);
+  assert.equal((await fetch(base + '/api/settings', { headers: bon })).status, 401);
+  assert.equal((await fetch(base + '/api/partage', { headers: bon })).status, 401);
+}));

@@ -4,6 +4,14 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versionnage :
 
 ## [Non publié]
 
+### Ajouts
+- **Android : espaces partagés**, comme sur l'ordinateur (créer, inviter, rejoindre, autre appareil, « Reçues »). `espaces.js` s'exécute tel quel ; le chiffrement a sa variante Android (`android/web/chiffre.js`, bibliothèques noble 2.4.0, licence MIT, dans `android/web/vendor/`), aux formats identiques : vérifié dans les deux sens (clés enveloppées, fiches scellées, empreintes, preuves).
+- **Android : Claude par votre serveur.** Le serveur accepte le jeton de synchronisation sur `/api/claude` et `/api/claude/status` — et sur rien d'autre que la synchronisation. **Serveur à mettre à jour** pour en profiter ; sinon l'application le dit.
+- Tests : chiffrement croisé Node / Android et espace partagé entre un téléphone et l'ordinateur d'une autre personne (`server/test/android.test.js`) ; jeton limité à Claude (`server/test/connexion.test.js`).
+
+### Modifications
+- `espaces.js` : plus de dépendance directe à Node.js (nom de la machine par `plateforme.js`, conversions par `chiffre.js`).
+
 ## [0.23.0] - 2026-12-02
 
 ### Ajouts
