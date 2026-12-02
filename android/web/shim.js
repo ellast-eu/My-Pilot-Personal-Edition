@@ -4,7 +4,8 @@
 //
 //  - Les appels de l'interface à /api/… sont servis par le serveur local (serveur-local.js),
 //    sans réseau. Ceux qui partent avant qu'il soit prêt attendent qu'il le soit.
-//  - La synchronisation vers votre serveur (…/api/sync, autre domaine) passe par le pont réseau
+//  - La synchronisation vers votre serveur (…/api/sync) et les échanges avec l'hôte d'un espace
+//    partagé (…/api/spaces/…), sur un autre domaine, passent par le pont réseau
 //    Java « MPNet » : pas de restriction entre domaines (CORS), et le serveur n'a rien à changer.
 //  - Tout le reste passe par le réseau, comme dans un navigateur.
 (function () {
@@ -72,7 +73,8 @@
         return s.traiter(methode, url.pathname.slice(5), url.searchParams, corps);
       }).then(reponse);
     }
-    if (url.origin !== origine && window.MPNet && /\/api\/sync$/.test(url.pathname)) return parPont(url.href, init);
+    // synchronisation privée, hôtes des espaces partagés, Claude chez votre serveur : par le pont réseau Java
+    if (url.origin !== origine && window.MPNet && /\/api\/(sync|spaces(\/.*)?|claude(\/status)?)$/.test(url.pathname)) return parPont(url.href, init);
     return fetchNatif(entree, init);
   };
 })();

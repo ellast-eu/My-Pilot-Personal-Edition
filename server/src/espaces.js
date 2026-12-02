@@ -5,11 +5,11 @@
 //
 // Les fiches d'un espace vivent en clair dans la base locale (document « s-<id> »), comme le
 // reste des données de l'appareil ; elles ne partent vers l'hôte que chiffrées.
-import os from 'node:os';
 import { PREFIXE_ESPACE } from './db.js';
+import { nomAppareil } from './plateforme.js';
 import {
   nouvelleIdentite, empreinte, empreinteComplete, envelopper, desenvelopper, nouvelleCle,
-  sceller, ouvrir, preuve, aleatoire, hacher, b64url,
+  sceller, ouvrir, preuve, aleatoire, hacher, texteEnB64url, b64urlEnTexte,
 } from './chiffre.js';
 
 const BATCH = 500;
@@ -134,7 +134,7 @@ export class Espaces {
     sp.invites = [...this.get(sp.id).invites.filter(i => i.expires_at > nowIso()),
       { hash: hacher(r.invite), invite: r.invite, secret, role, created_at: nowIso(), expires_at: r.expires_at }];
     this.maj(sp.id, { invites: sp.invites });
-    const lien = `${sp.host}/rejoindre/#v1.${sp.id}.${r.invite}.${secret}.${empreinteComplete(id.pub)}.${b64url(Buffer.from(sp.name, 'utf8'))}`;
+    const lien = `${sp.host}/rejoindre/#v1.${sp.id}.${r.invite}.${secret}.${empreinteComplete(id.pub)}.${texteEnB64url(sp.name)}`;
     return { lien, role, expires_at: r.expires_at };
   }
 
@@ -142,7 +142,7 @@ export class Espaces {
     const m = /^(https?:\/\/[^#\s]+?)\/rejoindre\/?#v1\.([a-f0-9]{16})\.([A-Za-z0-9_-]{10,60})\.([A-Za-z0-9_-]{10,60})\.([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]*)$/.exec(String(lien || '').trim());
     if (!m) throw err('bad_request', 'Lien d\'invitation illisible : copiez-le en entier');
     let nom = '';
-    try { nom = Buffer.from(m[6], 'base64url').toString('utf8').slice(0, 80); } catch {}
+    try { nom = b64urlEnTexte(m[6]).slice(0, 80); } catch {}
     return { host: m[1].replace(/\/+$/, ''), space: m[2], invite: m[3], secret: m[4], fp: m[5], nom: nom || 'Espace partagé' };
   }
 
@@ -428,7 +428,7 @@ export class Espaces {
   /** Carte de membre (nom, couleur, empreinte), chiffrée comme le reste de l'espace. */
   ecrireCarte(sp) {
     const id = this.identite();
-    const carte = { id: sp.member, nom: id.nom || os.hostname(), couleur: id.couleur || '', empreinte: id.empreinte, pub: id.pub, appareil: os.hostname() };
+    const carte = { id: sp.member, nom: id.nom || nomAppareil(), couleur: id.couleur || '', empreinte: id.empreinte, pub: id.pub, appareil: nomAppareil() };
     const doc = PREFIXE_ESPACE + sp.id;
     const cur = this.store.getRecord(doc, 'members', sp.member);
     if (!cur || JSON.stringify(cur) !== JSON.stringify(carte)) this.store.putRecord(doc, 'members', sp.member, carte);

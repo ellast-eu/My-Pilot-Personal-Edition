@@ -23,8 +23,11 @@ const JETON = 'jeton-de-test-0123456789';
 before(async () => {
   // comme build.sh : le code du serveur, sa plateforme remplacée par la variante Android
   dossier = fs.mkdtempSync(path.join(os.tmpdir(), 'android-'));
-  for (const f of ['db.js', 'sync.js', 'fusion.js']) fs.copyFileSync(path.join(SRC, f), path.join(dossier, f));
-  fs.copyFileSync(path.join(ANDROID, 'plateforme.js'), path.join(dossier, 'plateforme.js'));
+  const srv = path.join(dossier, 'server'), ven = path.join(dossier, 'vendor');
+  fs.mkdirSync(srv); fs.mkdirSync(ven);
+  for (const f of ['db.js', 'sync.js', 'fusion.js', 'espaces.js']) fs.copyFileSync(path.join(SRC, f), path.join(srv, f));
+  for (const f of ['plateforme.js', 'chiffre.js']) fs.copyFileSync(path.join(ANDROID, f), path.join(srv, f));
+  fs.copyFileSync(path.join(ANDROID, 'vendor', 'noble.js'), path.join(ven, 'noble.js'));
   base = new NodeDb(':memory:');
   globalThis.window = globalThis;
   globalThis.MPSql = {   // même contrat que MainActivity.PontSql
@@ -33,13 +36,15 @@ before(async () => {
     run(sql) { try { const r = base.prepare(sql).run(); return JSON.stringify({ changes: Number(r.changes), lastInsertRowid: Number(r.lastInsertRowid) }); } catch (e) { return JSON.stringify({ erreur: e.message }); } },
   };
   mod = {
-    plateforme: await import(path.join(dossier, 'plateforme.js')),
-    db: await import(path.join(dossier, 'db.js')),
-    sync: await import(path.join(dossier, 'sync.js')),
+    plateforme: await import(path.join(dossier, 'server', 'plateforme.js')),
+    db: await import(path.join(dossier, 'server', 'db.js')),
+    sync: await import(path.join(dossier, 'server', 'sync.js')),
+    espaces: await import(path.join(dossier, 'server', 'espaces.js')),
+    chiffre: await import(path.join(dossier, 'server', 'chiffre.js')),
   };
   const { createApp } = await import('../src/server.js');
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-'));
-  hub = createApp({ dataDir: d, autoSnapshot: false, syncEngine: false, veilles: false, syncToken: JETON });
+  hub = createApp({ dataDir: d, autoSnapshot: false, syncEngine: false, veilles: false, syncToken: JETON, mode: 'serveur', log: () => {} });
   await new Promise(r => hub.server.listen(0, '127.0.0.1', r));
   urlHub = `http://127.0.0.1:${hub.server.address().port}`;
 });
@@ -105,4 +110,64 @@ test('android : base locale, synchronisation, hors ligne et fusion avec un ordin
   assert.deepEqual(t, { id: 'c1', libelle: 'Salle de bain', statut: 'Réalisé', note: 'carrelage choisi' });
   assert.deepEqual(bureau.getDoc('pilot').data.chantiers[0], t);
   assert.equal(syncT.status().pending, 0);
+});
+
+test('android : chiffrement identique à celui de Node (espaces lisibles des deux côtés)', async () => {
+  const N = await import('../src/chiffre.js'), A = mod.chiffre;
+  const idN = N.nouvelleIdentite(), idA = A.nouvelleIdentite(), cle = N.nouvelleCle(), ctx = 'abcdef0123456789|0|m';
+  assert.equal(A.desenvelopper({ priv: idA.priv, pubSource: idN.pub, env: N.envelopper({ priv: idN.priv, pubDest: idA.pub, cle, contexte: ctx }), contexte: ctx }), cle);
+  assert.equal(N.desenvelopper({ priv: idN.priv, pubSource: idA.pub, env: A.envelopper({ priv: idA.priv, pubDest: idN.pub, cle, contexte: ctx }), contexte: ctx }), cle);
+  const meta = { doc: 's-abcdef0123456789', coll: 'ideas', id: 'i1', hlc: '0001764661234567-000001-abc' }, data = { titre: "L'été ? 😀" };
+  assert.deepEqual(N.ouvrir({ 0: cle }, meta, A.sceller(cle, 0, meta, data)), data);
+  assert.deepEqual(A.ouvrir({ 0: cle }, meta, N.sceller(cle, 0, meta, data)), data);
+  assert.throws(() => A.ouvrir({ 0: cle }, { ...meta, id: 'i2' }, N.sceller(cle, 0, meta, data)));
+  assert.equal(A.empreinte(idN.pub), N.empreinte(idN.pub));
+  assert.equal(A.preuve('s', 'm'), N.preuve('s', 'm'));
+});
+
+test('android : espace partagé entre le téléphone et l\'ordinateur d\'une autre personne', async () => {
+  // le téléphone (Store et Espaces du serveur, plateforme Android) crée l'espace chez son serveur privé
+  const { Store } = mod.db, { SyncEngine } = mod.sync, { Espaces } = mod.espaces;
+  base.exec('DROP TABLE IF EXISTS schema_version');   // base neuve pour ce scénario
+  for (const t of base.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all()) base.exec(`DROP TABLE IF EXISTS "${t.name}"`);
+  const tel = new Store('mypilot.db');
+  const syncT = new SyncEngine(tel, {}); syncT.setConfig({ url: urlHub, token: JETON, enabled: false });
+  const espT = new Espaces(tel, { configPrivee: () => syncT.config() });
+  // l'ordinateur de Paul : application de bureau classique
+  const { createApp } = await import('../src/server.js');
+  const dp = fs.mkdtempSync(path.join(os.tmpdir(), 'paul-'));
+  const paul = createApp({ dataDir: dp, autoSnapshot: false, mode: 'application', log: () => {} });
+  await new Promise(r => paul.server.listen(0, '127.0.0.1', r));
+  const P = `http://127.0.0.1:${paul.server.address().port}`;
+  const call = (p, method = 'GET', body) => fetch(P + p, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) })
+    .then(async r => ({ status: r.status, body: await r.json().catch(() => null) }));
+  try {
+    espT.setIdentite({ nom: 'Stella (téléphone)' });
+    const sp = await espT.creer('Nous');
+    assert.equal(sp.status, 'actif');
+    const inv = await espT.inviter(sp.id, { role: 'membre' });
+    await call('/api/partage/identite', 'PUT', { nom: 'Paul' });
+    const j = await call('/api/partage/rejoindre', 'POST', { lien: inv.lien });
+    assert.equal(j.status, 200, JSON.stringify(j.body));
+    await espT.run('manuel');                                   // le téléphone vérifie la preuve et remet la clé
+    const p = await call('/api/partage/sync', 'POST');
+    assert.equal(p.body.espaces[0].status, 'actif', p.body.espaces[0].last_error);
+    const doc = 's-' + sp.id;
+    // idée créée sur le téléphone → lue par Paul
+    tel.putDoc(doc, { ideas: [{ id: 'i1', titre: 'Potager en carrés' }] }, tel.docRev(doc)?.rev ?? 0);
+    await espT.run('manuel'); await call('/api/partage/sync', 'POST');
+    const dP = (await call('/api/docs/' + doc)).body;
+    assert.deepEqual(dP.data.ideas.map(i => i.titre), ['Potager en carrés']);
+    // Paul modifie → le téléphone lit
+    dP.data.ideas[0].titre = 'Potager en carrés surélevés';
+    assert.equal((await call('/api/docs/' + doc, 'PUT', { data: dP.data, baseRev: dP.rev })).status, 200);
+    await call('/api/partage/sync', 'POST'); await espT.run('manuel');
+    assert.deepEqual(tel.getDoc(doc).data.ideas.map(i => i.titre), ['Potager en carrés surélevés']);
+    // l'hôte ne garde que du chiffré
+    const brut = hub.store.db.prepare('SELECT data FROM records WHERE doc=?').all(doc).map(r => r.data).join(' ');
+    assert.doesNotMatch(brut, /Potager/);
+    assert.deepEqual(espT.status().espaces[0].membres.map(m => m.nom).sort(), ['Paul', 'Stella (téléphone)']);
+  } finally {
+    espT.stop(); paul.server.close(); paul.store.close();
+  }
 });

@@ -306,7 +306,7 @@ public class MainActivity extends Activity {
                         if (!"https".equalsIgnoreCase(u.getProtocol())) throw new IOException("adresse en https:// attendue");
                         c = (HttpURLConnection) u.openConnection();
                         c.setConnectTimeout(15000);
-                        c.setReadTimeout(60000);
+                        c.setReadTimeout(adresse.contains("/api/claude") ? 360000 : 60000);   // une réponse de Claude peut être longue
                         c.setRequestMethod(methode);
                         c.setInstanceFollowRedirects(true);
                         JSONObject h = new JSONObject(entetes == null || entetes.isEmpty() ? "{}" : entetes);

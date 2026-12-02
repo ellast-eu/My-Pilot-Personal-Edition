@@ -84,14 +84,14 @@ function appliquerProfil(v,p){
   /* première ouverture d'un jeu de données sans profil : réglages personnels */
   var P=v.parametres;
   P.profil="perso";
-  P.mod_dtdict=false;
+  P.mod_compteur=false; delete P.mod_dtdict;      /* « mod_dtdict » jusqu'à la pro 3.38, « mod_compteur » depuis la 1.0-public */
   P.mod_permanence=false;
   if(p.gestionnaire==null) P.gestionnaire="";
   if(!p.jours_ouvres) P.jours_ouvres=[1,2,3,4,5,6,0];
   if(!p.categories_org) P.categories_org=CATS_ORG_PERSO.slice();
   if(!p.nom_app) P.nom_app=NOM_DEFAUT;
   if(!estTableau(p.categories) || !p.categories.length) P.categories=categoriesPerso();
-  P.rubriques=(P.rubriques||[]).filter(function(r){ return r.auto!=="appels" && r.auto!=="dtdict" });
+  P.rubriques=(P.rubriques||[]).filter(function(r){ return r.auto!=="appels" && r.auto!=="compteur" && r.auto!=="dtdict" });
   if(!P.rubriques.length) P.rubriques=RUBRIQUES_DEFAUT.map(function(r){return {id:r.id,nom:r.nom,famille:r.famille,auto:r.auto}});
   for(var k in LISTES_PERSO) if(!estTableau(P[k])) P[k]=LISTES_PERSO[k].slice();
   v.permanence.rappels=[];
@@ -127,9 +127,9 @@ function sansValeurAjout(v){
 }
 /* assistance téléphonique et compteur de traitement : supprimés de la version personnelle */
 function sansModulesPro(v){
-  v.parametres.mod_dtdict=false;
+  v.parametres.mod_compteur=false; delete v.parametres.mod_dtdict;
   v.parametres.mod_permanence=false;
-  v.parametres.rubriques=(v.parametres.rubriques||[]).filter(function(r){ return r.auto!=="appels" && r.auto!=="dtdict" });
+  v.parametres.rubriques=(v.parametres.rubriques||[]).filter(function(r){ return r.auto!=="appels" && r.auto!=="compteur" && r.auto!=="dtdict" });
   v.permanence.actif=false; v.permanence.rappels=[];
   v.parametres.gestionnaire="";
   (v.parametres.categories||[]).forEach(function(K){ K["import"]=false; K.filtre=""; K.regle_lib="" });
@@ -691,7 +691,7 @@ window.persoBlocPartage=function(){
     +'<button class="b creux" data-pt="rejoindre">Rejoindre un espace</button>'
     +(st.espaces.length?'<button class="b creux" data-pt="sync">Synchroniser les espaces</button>':"")
   +'</div>'
-  +(st.espaces.length?'<div class="ligne" style="margin-top:10px"><label style="font-size:13.5px;display:flex;gap:6px;align-items:center">'
+  +(st.espaces.length&&SyncDist.plateforme!=="android"?'<div class="ligne" style="margin-top:10px"><label style="font-size:13.5px;display:flex;gap:6px;align-items:center">'
     +'<input type="checkbox" id="ptNotif"'+(st.notifications&&st.notifications.systeme===false?"":" checked")+'> '
     +'Notification du système quand un membre partage, modifie ou cristallise une idée (application en arrière-plan)</label></div>':"")
   +'<div class="note-aide">Un espace partagé est hébergé par votre serveur et chiffré de bout en bout : le serveur ne voit que des fiches illisibles. '
@@ -1298,7 +1298,7 @@ function majEtatClaudeVeille(){
   var z=$("#veClaudeEtat"); if(!z) return;
   var exe=($("#veExe")||{}).value;
   if(VE.info && exe===VE.info.executeur){
-    api("claude/status").then(function(r){ var ok=r.ok&&r.body.available; z.innerHTML=ok?'<b style="color:var(--vert)">Claude Code est prêt ici.</b>'
+    api("claude/status").then(function(r){ var ok=r.ok&&r.body.available; z.innerHTML=ok?'<b style="color:var(--vert)">'+(r.body.via==="serveur"?"Claude est prêt, par votre serveur.":"Claude Code est prêt ici.")+'</b>'
       :'<b style="color:var(--rouge)">Claude Code n\'est pas disponible ici</b> : la veille tournera sans ces opérations (voir Options, Idées et Claude).' });
   } else z.textContent="Claude Code doit être installé et connecté sur l'exécutant choisi ; sinon la veille tourne sans ces opérations.";
 }

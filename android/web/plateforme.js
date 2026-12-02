@@ -125,3 +125,6 @@ export function sha1Hex(texte) {
   }
   return [h0, h1, h2, h3, h4].map(v => v.toString(16).padStart(8, '0')).join('');
 }
+
+/** Nom proposé pour ce membre dans un espace partagé (modifiable dans Options, bloc Partage). */
+export const nomAppareil = () => 'Android';

@@ -228,8 +228,42 @@ PATCHES = [
 ]
 
 
+# Réglages propres à la version personnelle (absents de la pro, c'est normal).
+CLES_PERSO = {'aide_bienvenue'}
+
+
+def reglages_disparus(pro: str) -> list:
+    """Réglages (D.parametres.xxx, v.parametres.xxx, P.xxx) que perso.js lit ou écrit et que la pro ne
+    connaît plus. Un réglage que la pro a renommé laisse sinon la perso sans effet, en silence : en
+    1.0-public « mod_dtdict » est devenu « mod_compteur », et le compteur de traitement est revenu."""
+    perso = (ROOT / 'web' / 'pilot' / 'perso.js').read_text(encoding='utf-8')
+    perso = re.sub(r'delete\s+[\w.]+\s*;', '', perso)          # nettoyer une ancienne clé est permis
+    cles = set(re.findall(r'parametres\.([a-z_]{3,})', perso)) | set(re.findall(r'\bP\.([a-z_]{3,})\b', perso))
+    return sorted(k for k in cles - CLES_PERSO if not re.search(r'\b' + k + r'\b', pro))
+
+
+def remplacements_orphelins(pro: str) -> list:
+    """Fonctions et constantes de la pro que perso.js remplace (« nom=… » en début de ligne) et que la
+    pro ne définit plus : le remplacement ne servirait plus à rien, sans aucune erreur."""
+    perso = (ROOT / 'web' / 'pilot' / 'perso.js').read_text(encoding='utf-8')
+    noms = set(re.findall(r'^([A-Za-z_$][\w$]*)\s*=(?!=)', perso, flags=re.M))
+    return sorted(n for n in noms
+                  if not re.search(r'(?:function\s+' + re.escape(n) + r'\b|(?:var|let|const)\s+' + re.escape(n) + r'\b)', pro))
+
+
 def main() -> int:
     src = SOURCE.read_text(encoding='utf-8')
+    disparus = reglages_disparus(src)
+    if disparus:
+        print('perso.js utilise des réglages que la pro ne connaît pas : ' + ', '.join(disparus) + '.\n'
+              '  Renommés dans la pro ? Suivre le nouveau nom dans perso.js. Propres à la perso ? Les ajouter à CLES_PERSO.',
+              file=sys.stderr)
+        return 1
+    orphelins = remplacements_orphelins(src)
+    if orphelins:
+        print('perso.js remplace des fonctions ou constantes que la pro ne définit plus : ' + ', '.join(orphelins) + '.\n'
+              '  Renommées dans la pro ? Suivre le nouveau nom dans perso.js.', file=sys.stderr)
+        return 1
     out = src
     for desc, pat, rep, is_re in PATCHES:
         n = len(re.findall(pat, out, flags=re.S)) if is_re else out.count(pat)

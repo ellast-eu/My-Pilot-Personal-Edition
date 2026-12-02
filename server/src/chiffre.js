@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Stella Caltagirone — My Pilot Personal Edition
 // Chiffrement de bout en bout des espaces partagés, avec node:crypto uniquement.
+// (Android : android/web/chiffre.js, même interface et mêmes formats, bibliothèques noble.)
 //
 // - Identité d'un appareil : paire X25519.
 // - Clé d'espace : 32 octets aléatoires (AES-256-GCM), numérotée par époque.
@@ -16,6 +17,8 @@ const SPKI_X25519 = Buffer.from('302a300506032b656e032100', 'hex');
 const b64 = b => Buffer.from(b).toString('base64');
 const unb64 = s => Buffer.from(String(s || ''), 'base64');
 export const b64url = b => Buffer.from(b).toString('base64url');
+export const texteEnB64url = s => Buffer.from(String(s), 'utf8').toString('base64url');
+export const b64urlEnTexte = s => Buffer.from(String(s), 'base64url').toString('utf8');
 
 export function nouvelleIdentite() {
   const { publicKey, privateKey } = crypto.generateKeyPairSync('x25519');
