@@ -4,6 +4,18 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versionnage :
 
 ## [Non publié]
 
+## [0.25.0] - 2026-12-02
+
+### Ajouts
+- **Android : notifications du système.** Nouveautés des espaces partagés et nouvelles fiches de veille, quand l'application est en arrière-plan ; les toucher ouvre l'onglet concerné. `window.Notification`, absente du navigateur intégré, est remplacée par un pont vers les notifications d'Android (canal « Nouveautés », icône dédiée). Android 13+ : l'autorisation est demandée une fois, application ouverte, s'il y a de quoi notifier. La case « Notification du système » du bloc Partage s'affiche aussi sur Android.
+- **Android : veilles exécutées par le téléphone** (« Cet appareil (modèle) »), quand l'application tourne. `veilles.js` s'exécute tel quel ; ses requêtes passent par le pont réseau Java (`MPNet.brute`) : réseau local refusé sur les adresses réellement résolues, https uniquement, taille et délai bornés. Vérification de flux, essai à blanc, « Exécuter maintenant », opérations par Claude (par votre serveur). Options › Réglages sur Android : identifiants France Travail.
+- Tests : veille exécutée sur la plateforme Android (redirection, filtres, mêmes clés d'éléments que l'ordinateur, réseau local refusé), dans `server/test/android.test.js`.
+
+### Modifications
+- `veilles.js` : plus de dépendance directe à Node.js (requêtes, hasard, SHA-1 et nom de la machine par `plateforme.js`) ; `adressePrivee` déplacée dans `plateforme.js` (toujours exportée par `veilles.js`).
+- Le nom proposé pour le téléphone (espaces partagés, veilles) est son modèle, plus « Android ».
+- README : la section Veilles décrit ce qui existe (les « prochaines étapes » étaient livrées depuis la 0.13).
+
 ## [0.24.1] - 2026-12-02
 
 ### Corrections

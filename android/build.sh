@@ -35,13 +35,13 @@ mkdir -p "$T/gen" "$T/obj" "$RACINE/dist"
 
 echo "0/5 interface embarquée"
 # l'interface, telle que le serveur la sert, et le serveur local : le code du serveur lui-même
-# (db.js, sync.js, fusion.js), sa plateforme remplacée par la variante Android
+# (db.js, sync.js, fusion.js, espaces.js, veilles.js, settings.js), sa plateforme remplacée par la variante Android
 A="$T/assets/web"
 mkdir -p "$A/pilot" "$A/cristallisoir" "$A/android/server"
 cp "$RACINE"/web/pilot/{index.html,perso.js,aide.js,versions.js} "$A/pilot/"
 cp "$RACINE/web/cristallisoir/index.html" "$A/cristallisoir/"
 [ -d "$RACINE/web/shared" ] && cp -r "$RACINE/web/shared" "$A/"
-cp "$RACINE"/server/src/{db.js,sync.js,fusion.js,espaces.js} "$A/android/server/"
+cp "$RACINE"/server/src/{db.js,sync.js,fusion.js,espaces.js,veilles.js,settings.js} "$A/android/server/"
 cp "$ICI/web/plateforme.js" "$ICI/web/chiffre.js" "$A/android/server/"      # variantes Android (mêmes interfaces)
 mkdir -p "$A/android/vendor" && cp "$ICI/web/vendor/noble.js" "$ICI/web/vendor/LICENSE-noble" "$A/android/vendor/"
 cp "$ICI/web/shim.js" "$ICI/web/serveur-local.js" "$A/android/"

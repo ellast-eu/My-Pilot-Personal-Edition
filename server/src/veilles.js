@@ -3,11 +3,12 @@
 // Veilles : des flux RSS/Atom collectés à intervalle régulier, filtrés, dédoublonnés, et rangés en
 // fiches dans l'onglet Veilles. Configuration et fiches vivent dans le document « veilles »
 // (synchronisé comme le reste) ; chaque veille est exécutée par l'appareil qu'on lui a choisi :
-// le serveur, ou une application de bureau donnée.
-import crypto from 'node:crypto';
-import dns from 'node:dns/promises';
-import net from 'node:net';
-import os from 'node:os';
+// le serveur, une application de bureau ou un téléphone donnés. Ce qui dépend de la plateforme
+// (réseau, hasard, SHA-1, nom de l'appareil) passe par plateforme.js : l'application Android
+// exécute ce même fichier.
+import { adressePrivee, requeteHttp, aleatoireHex, sha1Hex, nomAppareil } from './plateforme.js';
+
+export { adressePrivee };
 
 export const DOC_VEILLES = 'veilles';
 const MAX_OCTETS = 3 * 1024 * 1024;
@@ -18,45 +19,16 @@ const err = (code, message) => Object.assign(new Error(message), { code });
 
 /* ---------- récupération protégée d'un flux ---------- */
 
-/** Adresse du réseau local, de la machine elle-même, ou réservée : refusée (sauf réglage contraire). */
-export function adressePrivee(ip) {
-  if (net.isIPv4(ip)) {
-    const [a, b] = ip.split('.').map(Number);
-    return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31)
-      || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
-  }
-  const x = ip.toLowerCase();
-  if (x.startsWith('::ffff:')) return adressePrivee(x.slice(7));
-  return x === '::1' || x === '::' || x.startsWith('fc') || x.startsWith('fd') || x.startsWith('fe80');
-}
-
 export async function telecharger(url, { reseauLocal = false, agent = 'MyPilotPersonalEdition (veille RSS)', maxOctets = MAX_OCTETS, entetes = {}, methode = 'GET', corps } = {}) {
   let u;
   for (let saut = 0; saut < 4; saut++) {
     try { u = new URL(url); } catch { throw err('bad_url', 'Adresse invalide'); }
     if (!/^https?:$/.test(u.protocol)) throw err('bad_url', 'Seules les adresses http(s) sont acceptées');
-    if (!reseauLocal) {
-      const host = u.hostname.replace(/^\[|\]$/g, '');
-      const ips = net.isIP(host) ? [host] : (await dns.lookup(host, { all: true }).catch(() => { throw err('dns', 'Nom de domaine introuvable : ' + host); })).map(a => a.address);
-      if (ips.some(adressePrivee)) throw err('prive', 'Adresse du réseau local refusée (réglage VEILLES_RESEAU_LOCAL=1 pour l\'autoriser)');
-    }
-    let res;
-    try {
-      res = await fetch(u, { redirect: 'manual', signal: AbortSignal.timeout(DELAI * 2), method: methode, body: corps,
-        headers: { 'User-Agent': agent, Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.5', ...entetes } });
-    } catch (e) {
-      throw err('reseau', e.name === 'TimeoutError' ? 'Le site ne répond pas' : 'Site injoignable');
-    }
-    if (res.status >= 300 && res.status < 400 && res.headers.get('location')) { url = new URL(res.headers.get('location'), u).href; continue; }
-    if (!res.ok) throw err('http', 'Le site a répondu ' + res.status);
-    if (res.status === 204 || !res.body) return '';
-    const lu = []; let total = 0;
-    for await (const morceau of res.body) {
-      total += morceau.length;
-      if (total > maxOctets) throw err('trop_gros', `Réponse trop volumineuse (${Math.round(maxOctets / 1048576)} Mo maximum)`);
-      lu.push(morceau);
-    }
-    return Buffer.concat(lu).toString('utf8');
+    const r = await requeteHttp(u.href, { methode, corps, delai: DELAI * 2, maxOctets, reseauLocal,
+      entetes: { 'User-Agent': agent, Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.5', ...entetes } });
+    if (r.status >= 300 && r.status < 400 && r.location) { url = new URL(r.location, u).href; continue; }
+    if (r.status < 200 || r.status >= 300) throw err('http', 'Le site a répondu ' + r.status);
+    return r.texte;
   }
   throw err('redirections', 'Trop de redirections');
 }
@@ -165,7 +137,7 @@ export function lireOffres(json) {
 /* ---------- filtres ---------- */
 const norm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const motsDe = t => String(t || '').split(/[\n,;]+/).map(x => norm(x).trim()).filter(Boolean);
-export const cleItem = it => 'k' + crypto.createHash('sha1').update(it.guid || it.lien || it.titre).digest('hex').slice(0, 16);
+export const cleItem = it => 'k' + sha1Hex(it.guid || it.lien || it.titre).slice(0, 16);
 
 export function filtrer(items, f = {}, maintenant = Date.now()) {
   const inclure = motsDe(f.inclure), exclure = motsDe(f.exclure), contrats = motsDe(f.contrats);
@@ -254,7 +226,7 @@ export class Veilles {
    * @param {import('./db.js').Store} store
    * @param {{mode:string, reseauLocal?:boolean, log?:Function, interval?:number}} opts
    */
-  constructor(store, { mode = 'serveur', reseauLocal = process.env.VEILLES_RESEAU_LOCAL === '1', log = () => {}, interval = 60000, claude = null, reglage = () => '', urls = {} } = {}) {
+  constructor(store, { mode = 'serveur', reseauLocal = globalThis.process?.env?.VEILLES_RESEAU_LOCAL === '1', log = () => {}, interval = 60000, claude = null, reglage = () => '', urls = {} } = {}) {
     this.store = store; this.mode = mode; this.reseauLocal = reseauLocal; this.log = log; this.interval = interval; this.claude = claude;
     this.reglage = reglage; this.urls = { kev: URL_KEV, nvd: URL_NVD, ftJeton: URL_FT_JETON, ft: URL_FT, ...urls }; this.jetonFT = null;
     this.enCours = new Set(); this.timer = null;
@@ -264,7 +236,7 @@ export class Veilles {
 
   /** Identifiant d'exécutant de cette instance : « serveur » ou « appareil:<id> ». */
   moi() { return this.mode === 'application' ? 'appareil:' + this.store.deviceId : 'serveur'; }
-  info() { return { executeur: this.moi(), mode: this.mode, appareil: os.hostname() }; }
+  info() { return { executeur: this.moi(), mode: this.mode, appareil: nomAppareil() }; }
 
   donnees() { const d = this.store.getDoc(DOC_VEILLES); return (d && d.data) || { veilles: [], fiches: [], etats: [] }; }
 
@@ -421,7 +393,7 @@ Réponds UNIQUEMENT avec un objet JSON valide, sans texte autour : {"questions":
       const questions = (Array.isArray(r.json && r.json.questions) ? r.json.questions : []).slice(0, 6)
         .map(x => ({ q: borne(x && x.q, 300), r: borne(x && x.r, 500), lien: (semaine[+x.i] || {}).lien || '' })).filter(x => x.q && x.r);
       if (!questions.length) return null;
-      const fiche = { id: 'f' + crypto.randomBytes(6).toString('hex'), veille: v.id, nom: v.nom + ' — révision de la semaine', type: 'revision',
+      const fiche = { id: 'f' + aleatoireHex(6), veille: v.id, nom: v.nom + ' — révision de la semaine', type: 'revision',
         at: new Date(maintenant).toISOString(), items: [], questions, par: this.moi(), lue: false };
       this.store.putRecord(DOC_VEILLES, 'fiches', fiche.id, fiche);
       return fiche;
@@ -439,7 +411,7 @@ Réponds UNIQUEMENT avec un objet JSON valide, sans texte autour : {"questions":
       r.nouveaux = cl.items;
       let fiche = null;
       if (r.nouveaux.length || (v.sortie && v.sortie.ficheVide)) {
-        fiche = { id: 'f' + crypto.randomBytes(6).toString('hex'), veille: v.id, nom: v.nom, at, items: r.nouveaux,
+        fiche = { id: 'f' + aleatoireHex(6), veille: v.id, nom: v.nom, at, items: r.nouveaux,
           stats: { collectes: r.collectes, gardes: r.gardes, nouveaux: r.nouveaux.length, ecartes: r.ecartes, ecartesNote: cl.ecartesNote || 0 },
           erreurs: r.erreurs, par: this.moi(), lue: false,
           ...(cl.synthese ? { synthese: cl.synthese } : {}), ...(opsClaude(v) ? { claude: cl.info } : {}) };

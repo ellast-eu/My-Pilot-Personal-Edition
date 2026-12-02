@@ -8,6 +8,9 @@
 //    partagé (…/api/spaces/…), sur un autre domaine, passent par le pont réseau
 //    Java « MPNet » : pas de restriction entre domaines (CORS), et le serveur n'a rien à changer.
 //  - Tout le reste passe par le réseau, comme dans un navigateur.
+//  - Notifications : le navigateur intégré n'a pas window.Notification ; elle est remplacée par le
+//    pont Java « MPNotif » (notifications du système), et la page sait quand l'application est en
+//    arrière-plan (MainActivity pose window.__mpArrierePlan).
 (function () {
   'use strict';
   var origine = location.origin;
@@ -77,4 +80,42 @@
     if (url.origin !== origine && window.MPNet && /\/api\/(sync|spaces(\/.*)?|claude(\/status)?)$/.test(url.pathname)) return parPont(url.href, init);
     return fetchNatif(entree, init);
   };
+
+  /* ---------- notifications du système ---------- */
+  if (window.top === window && window.MPNotif) {
+    // l'application en arrière-plan compte comme une page sans focus (perso.js notifie alors au lieu d'afficher un message)
+    var focusNatif = document.hasFocus.bind(document);
+    document.hasFocus = function () { return window.__mpArrierePlan ? false : focusNatif(); };
+    window.__mpArrierePlan = false;
+
+    var clics = {}, attentesPermission = [];
+    var VUE_PAR_TAG = { 'mppe-recues': 'idees', 'mppe-idees': 'idees', 'mppe-chantiers': 'chantiers', 'mppe-veilles': 'veilles' };
+    function MPNotification(titre, options) {
+      options = options || {};
+      this.title = String(titre); this.body = String(options.body || ''); this.tag = String(options.tag || 'mppe');
+      this.onclick = null;
+      clics[this.tag] = this;
+      try { window.MPNotif.afficher(this.title, this.body, this.tag); } catch (e) {}
+    }
+    MPNotification.prototype.close = function () {};
+    Object.defineProperty(MPNotification, 'permission', { get: function () { try { return window.MPNotif.permission(); } catch (e) { return 'denied'; } } });
+    MPNotification.requestPermission = function () {
+      return new Promise(function (ok) {
+        attentesPermission.push(ok);
+        if (attentesPermission.length === 1) { try { window.MPNotif.demander(); } catch (e) { window.__mpNotifPermission('denied'); } }
+      });
+    };
+    window.__mpNotifPermission = function (etat) {
+      var l = attentesPermission; attentesPermission = [];
+      l.forEach(function (ok) { ok(etat); });
+    };
+    /* notification touchée : le gestionnaire de la page, sinon l'onglet correspondant */
+    window.__mpNotifClic = function (tag) {
+      var n = clics[tag];
+      if (n && typeof n.onclick === 'function') { try { n.onclick({ target: n }); return; } catch (e) {} }
+      var vue = VUE_PAR_TAG[tag];
+      try { if (vue && typeof rendre === 'function') { vueActive = vue; rendre(); } } catch (e) {}  // globales de la page
+    };
+    window.Notification = MPNotification;
+  }
 })();

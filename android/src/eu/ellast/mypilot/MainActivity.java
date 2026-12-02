@@ -3,6 +3,12 @@
 package eu.ellast.mypilot;
 
 import android.app.Activity;
+import android.app.Notification;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.database.Cursor;
@@ -37,6 +43,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
@@ -63,6 +73,10 @@ public class MainActivity extends Activity {
     static final String ORIGINE = "https://" + HOTE;
     private static final int DEMANDE_FICHIER = 1;
     private static final int DEMANDE_ENREGISTRER = 2;
+    private static final int DEMANDE_NOTIFICATIONS = 3;
+    private static final String PERMISSION_NOTIF = "android.permission.POST_NOTIFICATIONS";   // Android 13 (API 33)
+    private static final String CANAL = "nouveautes";
+    private static final String EXTRA_NOTIF = "mp_notif";
 
     private WebView vue;
     private SQLiteDatabase base;
@@ -83,6 +97,7 @@ public class MainActivity extends Activity {
         configurer();
         if (etat != null) vue.restoreState(etat);
         else vue.loadUrl(ORIGINE + "/pilot/");
+        notificationTouchee(getIntent());
     }
 
     private void configurer() {
@@ -99,6 +114,7 @@ public class MainActivity extends Activity {
         vue.addJavascriptInterface(new PontSql(), "MPSql");
         vue.addJavascriptInterface(new PontReseau(), "MPNet");
         vue.addJavascriptInterface(new PontFichiers(), "MyPilotAndroid");
+        vue.addJavascriptInterface(new PontNotifications(), "MPNotif");
 
         vue.setWebViewClient(new WebViewClient() {
             @Override
@@ -334,6 +350,202 @@ public class MainActivity extends Activity {
                 }
             }, "mypilot-reseau").start();
         }
+
+        @JavascriptInterface
+        public void brute(int id, String methode, String adresse, String entetes, String corps, boolean reseauLocal, int maxOctets, int delai) {
+            if (!HOTE.equalsIgnoreCase(hotePage)) return;
+            MainActivity.this.brute(id, methode, adresse, entetes, corps, reseauLocal, maxOctets, delai);
+        }
+    }
+
+    /* ---------- veilles : requêtes vers le web, réseau local refusé ---------- */
+
+    /**
+     * Pour plateforme.js (requeteHttp) : une requête, sans suivre les redirections (veilles.js les suit
+     * et fait revérifier chaque adresse). Les adresses réellement résolues sont vérifiées ici :
+     * réseau local, machine elle-même et adresses réservées refusés, sauf reseauLocal.
+     * Réponse par window.__mpBrutRetour(id, status, location, texte, code, message).
+     */
+    void brute(final int id, final String methode, final String adresse, final String entetes, final String corps,
+               final boolean reseauLocal, final int maxOctets, final int delai) {
+        new Thread(new Runnable() {
+            public void run() {
+                int status = 0;
+                String location = "", texte = "", code = null, message = null;
+                HttpURLConnection c = null;
+                try {
+                    URL u = new URL(adresse);
+                    if (!"https".equalsIgnoreCase(u.getProtocol())) {
+                        code = "bad_url"; message = "Sur Android, seules les adresses https:// sont acceptées";
+                    } else {
+                        if (!reseauLocal) {
+                            InetAddress[] ips;
+                            try { ips = InetAddress.getAllByName(u.getHost()); }
+                            catch (UnknownHostException e) { ips = null; code = "dns"; message = "Nom de domaine introuvable : " + u.getHost(); }
+                            if (ips != null) for (InetAddress a : ips) if (privee(a)) { code = "prive"; message = "Adresse du réseau local refusée"; break; }
+                        }
+                        if (code == null) {
+                            c = (HttpURLConnection) u.openConnection();
+                            c.setConnectTimeout(Math.min(15000, Math.max(1000, delai)));
+                            c.setReadTimeout(Math.max(1000, delai));
+                            c.setRequestMethod(methode);
+                            c.setInstanceFollowRedirects(false);
+                            JSONObject h = new JSONObject(entetes == null || entetes.isEmpty() ? "{}" : entetes);
+                            for (Iterator<String> k = h.keys(); k.hasNext(); ) { String n = k.next(); c.setRequestProperty(n, h.optString(n)); }
+                            if (corps != null && !corps.isEmpty() && !"GET".equals(methode)) {
+                                byte[] b = corps.getBytes(StandardCharsets.UTF_8);
+                                c.setDoOutput(true);
+                                c.setFixedLengthStreamingMode(b.length);
+                                try (OutputStream o = c.getOutputStream()) { o.write(b); }
+                            }
+                            status = c.getResponseCode();
+                            String loc = c.getHeaderField("Location");
+                            location = loc == null ? "" : loc;
+                            if (status >= 200 && status < 300 && status != 204) {
+                                try (InputStream in = c.getInputStream()) {
+                                    ByteArrayOutputStream o = new ByteArrayOutputStream();
+                                    byte[] t = new byte[16384];
+                                    int n; long total = 0;
+                                    while ((n = in.read(t)) > 0) {
+                                        total += n;
+                                        if (total > maxOctets) { code = "trop_gros"; message = "Réponse trop volumineuse (" + Math.round(maxOctets / 1048576.0) + " Mo maximum)"; break; }
+                                        o.write(t, 0, n);
+                                    }
+                                    if (code == null) texte = new String(o.toByteArray(), StandardCharsets.UTF_8);
+                                }
+                            }
+                        }
+                    }
+                } catch (SocketTimeoutException e) {
+                    code = "reseau"; message = "Le site ne répond pas";
+                } catch (Exception e) {
+                    code = "reseau"; message = "Site injoignable";
+                } finally {
+                    if (c != null) c.disconnect();
+                }
+                final String js = "window.__mpBrutRetour&&window.__mpBrutRetour(" + id + "," + status + "," + JSONObject.quote(location) + ","
+                    + JSONObject.quote(texte) + "," + (code == null ? "null" : JSONObject.quote(code)) + "," + (message == null ? "null" : JSONObject.quote(message)) + ")";
+                vue.post(new Runnable() { public void run() { vue.evaluateJavascript(js, null); } });
+            }
+        }, "mypilot-veille").start();
+    }
+
+    /** Même règle que adressePrivee() de plateforme.js. */
+    static boolean privee(InetAddress a) {
+        if (a.isAnyLocalAddress() || a.isLoopbackAddress() || a.isLinkLocalAddress() || a.isSiteLocalAddress() || a.isMulticastAddress()) return true;
+        byte[] b = a.getAddress();
+        if (a instanceof Inet4Address) {
+            int x = b[0] & 0xff, y = b[1] & 0xff;
+            return x == 0 || x >= 224 || (x == 100 && y >= 64 && y <= 127);
+        }
+        return (b[0] & 0xfe) == 0xfc;           // fc00::/7
+    }
+
+    /* ---------- notifications du système ---------- */
+
+    /**
+     * window.Notification n'existe pas dans le navigateur intégré : shim.js la remplace par ce pont.
+     * Les notifications partent quand l'application est en arrière-plan (nouveautés des espaces
+     * partagés, fiches de veille) ; les toucher rouvre l'application sur l'onglet concerné.
+     */
+    private class PontNotifications {
+        @JavascriptInterface
+        public String permission() { return etatNotifications(); }
+
+        @JavascriptInterface
+        public void demander() {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    if (Build.VERSION.SDK_INT >= 33 && !"granted".equals(etatNotifications()) && !"denied".equals(etatNotifications())) {
+                        preferences().edit().putBoolean("notif_demandee", true).apply();
+                        requestPermissions(new String[] { PERMISSION_NOTIF }, DEMANDE_NOTIFICATIONS);
+                    } else retourPermission();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void afficher(final String titre, final String corps, final String etiquette) {
+            if (!HOTE.equalsIgnoreCase(hotePage) || !"granted".equals(etatNotifications())) return;
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            String tag = etiquette == null || etiquette.isEmpty() ? "mppe" : etiquette;
+            Notification.Builder b;
+            if (Build.VERSION.SDK_INT >= 26) {
+                creerCanal(nm);
+                try { b = Notification.Builder.class.getConstructor(Context.class, String.class).newInstance(MainActivity.this, CANAL); }
+                catch (Exception e) { b = new Notification.Builder(MainActivity.this); }
+            } else {
+                b = new Notification.Builder(MainActivity.this).setPriority(Notification.PRIORITY_DEFAULT).setDefaults(Notification.DEFAULT_ALL);
+            }
+            Intent ouvrir = new Intent(MainActivity.this, MainActivity.class).putExtra(EXTRA_NOTIF, tag)
+                .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            PendingIntent pi = PendingIntent.getActivity(MainActivity.this, tag.hashCode(), ouvrir,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            String texte = corps == null ? "" : corps;
+            b.setSmallIcon(R.drawable.ic_notif).setContentTitle(titre).setContentText(texte.split("\n")[0])
+                .setStyle(new Notification.BigTextStyle().bigText(texte))
+                .setContentIntent(pi).setAutoCancel(true).setShowWhen(true).setWhen(System.currentTimeMillis())
+                .setColor(0xFF1F3A5F);
+            nm.notify(tag, 1, b.build());
+        }
+    }
+
+    private SharedPreferences preferences() { return getSharedPreferences("mypilot", MODE_PRIVATE); }
+
+    /** « granted », « denied » ou « default », comme Notification.permission. */
+    private String etatNotifications() {
+        if (Build.VERSION.SDK_INT < 33) {
+            if (Build.VERSION.SDK_INT >= 24) {
+                try {
+                    NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                    Object actif = NotificationManager.class.getMethod("areNotificationsEnabled").invoke(nm);
+                    if (Boolean.FALSE.equals(actif)) return "denied";
+                } catch (Exception ignore) { /* considérées comme permises */ }
+            }
+            return "granted";
+        }
+        if (checkSelfPermission(PERMISSION_NOTIF) == PackageManager.PERMISSION_GRANTED) return "granted";
+        // déjà demandée et refusée sans possibilité de redemander : seul le réglage du système la rendra
+        if (preferences().getBoolean("notif_demandee", false) && !shouldShowRequestPermissionRationale(PERMISSION_NOTIF)) return "denied";
+        return "default";
+    }
+
+    /** Canal « Nouveautés » (Android 8+), créé par réflexion : l'APK est compilé contre l'API 23. */
+    private void creerCanal(NotificationManager nm) {
+        try {
+            Class<?> cc = Class.forName("android.app.NotificationChannel");
+            Object canal = cc.getConstructor(String.class, CharSequence.class, int.class)
+                .newInstance(CANAL, "Nouveautés", 3 /* IMPORTANCE_DEFAULT */);
+            cc.getMethod("setDescription", String.class).invoke(canal, "Espaces partagés et fiches de veille");
+            NotificationManager.class.getMethod("createNotificationChannel", cc).invoke(nm, canal);
+        } catch (Exception ignore) { /* notification sans canal : ignorée par Android 8+, rien de plus */ }
+    }
+
+    private void retourPermission() {
+        final String js = "window.__mpNotifPermission&&window.__mpNotifPermission(" + JSONObject.quote(etatNotifications()) + ")";
+        vue.post(new Runnable() { public void run() { vue.evaluateJavascript(js, null); } });
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int demande, String[] permissions, int[] resultats) {
+        if (demande == DEMANDE_NOTIFICATIONS) retourPermission();
+    }
+
+    /** Notification touchée : l'onglet concerné s'ouvre (shim.js, window.__mpNotifClic). */
+    private void notificationTouchee(Intent i) {
+        final String tag = i == null ? null : i.getStringExtra(EXTRA_NOTIF);
+        if (tag == null || vue == null) return;
+        i.removeExtra(EXTRA_NOTIF);
+        final String js = "(function t(n){if(window.__mpNotifClic)window.__mpNotifClic(" + JSONObject.quote(tag) + ");else if(n<40)setTimeout(function(){t(n+1)},250)})(0)";
+        vue.post(new Runnable() { public void run() { vue.evaluateJavascript(js, null); } });
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        setIntent(i);
+        notificationTouchee(i);
     }
 
     /* ---------- exports fabriqués par la page ---------- */
@@ -450,7 +662,16 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         // retour dans l'application : on synchronise aussitôt (si la synchronisation est réglée)
-        if (vue != null) vue.evaluateJavascript("window.__mpServeur&&window.__mpServeur.sync.run('reprise')", null);
+        if (vue != null) vue.evaluateJavascript("window.__mpArrierePlan=false;window.__mpServeur&&window.__mpServeur.sync.run('reprise')", null);
+        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null) nm.cancelAll();      // on est dans l'application : les nouveautés s'y voient
+    }
+
+    /** En arrière-plan, la page le sait (shim.js) : les nouveautés deviennent des notifications du système. */
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (vue != null) vue.evaluateJavascript("window.__mpArrierePlan=true", null);
     }
 
     @Override
