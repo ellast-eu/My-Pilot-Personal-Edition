@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Stella Caltagirone — My Pilot Personal Edition
-# Construit l'APK Android de My Pilot Personal Edition, sans Android Studio ni Gradle :
+# Construit l'APK Android de My Pilot Personal Edition (application complète : interface embarquée,
+# base sur le téléphone, synchronisation), sans Android Studio ni Gradle :
 # uniquement les outils Android empaquetés par Debian / Ubuntu.
 #
 #   sudo apt install aapt apksigner zipalign android-sdk-platform-23 dalvik-exchange openjdk-17-jdk-headless
@@ -32,6 +33,18 @@ CODE=$(( MA * 10000 + MI * 100 + ${PA:-0} ))
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/gen" "$T/obj" "$RACINE/dist"
 
+echo "0/5 interface embarquée"
+# l'interface, telle que le serveur la sert, et le serveur local : le code du serveur lui-même
+# (db.js, sync.js, fusion.js), sa plateforme remplacée par la variante Android
+A="$T/assets/web"
+mkdir -p "$A/pilot" "$A/cristallisoir" "$A/android/server"
+cp "$RACINE"/web/pilot/{index.html,perso.js,aide.js,versions.js} "$A/pilot/"
+cp "$RACINE/web/cristallisoir/index.html" "$A/cristallisoir/"
+[ -d "$RACINE/web/shared" ] && cp -r "$RACINE/web/shared" "$A/"
+cp "$RACINE"/server/src/{db.js,sync.js,fusion.js} "$A/android/server/"
+cp "$ICI/web/plateforme.js" "$A/android/server/plateforme.js"
+cp "$ICI/web/shim.js" "$ICI/web/serveur-local.js" "$A/android/"
+
 echo "1/5 ressources"
 aapt package -f -m -J "$T/gen" -M "$ICI/AndroidManifest.xml" -S "$ICI/res" -I "$JAR" \
   --min-sdk-version "$MIN_SDK" --target-sdk-version "$CIBLE_SDK" \
@@ -45,7 +58,7 @@ echo "3/5 bytecode Dalvik"
 "$DX" --dex --min-sdk-version="$MIN_SDK" --output="$T/classes.dex" "$T/obj"
 
 echo "4/5 paquet"
-aapt package -f -M "$ICI/AndroidManifest.xml" -S "$ICI/res" -I "$JAR" -F "$T/brut.apk" \
+aapt package -f -M "$ICI/AndroidManifest.xml" -S "$ICI/res" -A "$T/assets" -I "$JAR" -F "$T/brut.apk" \
   --min-sdk-version "$MIN_SDK" --target-sdk-version "$CIBLE_SDK" \
   --version-code "$CODE" --version-name "$VERSION"
 (cd "$T" && aapt add brut.apk classes.dex >/dev/null)

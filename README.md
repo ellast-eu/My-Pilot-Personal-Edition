@@ -122,13 +122,15 @@ Protections de l'application :
 
 ## Application Android
 
-`android/` contient une petite application Android (« My Pilot ») qui ouvre l'interface de **votre serveur** en plein écran : page de connexion, puis pilotage, session gardée 30 jours. Les données restent sur le serveur ; il faut donc du réseau. Les espaces partagés n'y apparaissent pas (ils ne se déchiffrent que dans l'application de bureau), comme dans un navigateur.
+`android/` contient l'application Android complète, comme l'application de bureau : **l'interface est embarquée** (pilotage, aide, Cristallisoir), **les données sont sur le téléphone** (base SQLite), l'application **fonctionne sans réseau** et **se synchronise avec votre serveur** par le jeton, exactement comme un ordinateur.
 
-- Au premier lancement, elle demande l'adresse du serveur (`https://…`, la racine, sans `/pilot`). En cas de serveur injoignable : Réessayer, Changer l'adresse ou Quitter.
-- Exports (JSON, CSV, idées) : Android demande où enregistrer le fichier. Imports : sélecteur de fichiers du système.
-- Bouton Retour : ferme d'abord la fenêtre ouverte dans la page, puis revient en arrière.
-- Liens vers d'autres sites : ouverts dans le navigateur.
-- Android 6 minimum. Installation hors Play Store : autoriser « Installer des applications inconnues » pour l'application qui ouvre l'APK (Fichiers, navigateur…).
+Comment : l'application de bureau lance un serveur Node.js local ; Android ne sait pas exécuter Node.js. L'APK embarque donc le code du serveur lui-même — `server/src/db.js`, `sync.js`, `fusion.js`, sans copie ni réécriture — exécuté dans la page par `android/web/serveur-local.js`. Seul ce qui dépend de la plateforme change : `server/src/plateforme.js` est remplacé par `android/web/plateforme.js`, qui passe par la base SQLite du téléphone (pont Java). La synchronisation part par le pont réseau Java : votre serveur n'a rien à changer.
+
+- **Premier lancement** : l'application s'ouvre vide, sans rien demander. Pour retrouver vos données : Options › Fichier › Synchronisation › Configurer, puis l'adresse du serveur (la racine, `https://…`) et le jeton (`SYNC_TOKEN`). Tout arrive à la première synchronisation.
+- **Hors ligne** : on travaille normalement ; ce qui a été modifié part au retour du réseau (toutes les 30 s, après chaque modification, et au retour dans l'application). Fusion champ par champ et journal des conflits, comme sur l'ordinateur.
+- **Pas encore sur Android** : espaces partagés (ils se créent et se rejoignent depuis l'application de bureau), Claude Code (il ne fonctionne pas sur Android), exécution des veilles (le serveur les exécute ; leurs fiches arrivent par la synchronisation), instantanés de la base (export JSON et copie sur le serveur à la place).
+- Exports : Android demande où enregistrer le fichier. Imports : sélecteur de fichiers du système. Bouton Retour : ferme d'abord la fenêtre ouverte. Liens extérieurs : dans le navigateur.
+- Android 6 minimum. Installation hors Play Store : autoriser « Installer des applications inconnues » pour l'application qui ouvre l'APK.
 
 Construction, sans Android Studio ni Gradle, avec les outils Android de Debian / Ubuntu :
 
@@ -138,7 +140,9 @@ ANDROID_KEYSTORE=~/cles/mypilot.p12 ANDROID_KEYSTORE_PASS=… android/build.sh
 # → dist/my-pilot-personal-edition-v<VERSION>.apk
 ```
 
-**La clé de signature ne se perd pas** : une mise à jour doit être signée avec la même clé, sinon Android refuse de l'installer par-dessus (il faudrait désinstaller, et se reconnecter). Elle reste hors du dépôt (`*.p12` est ignoré par git).
+`server/test/android.test.js` fait tourner le code du serveur sur la plateforme Android (pont simulé) : un changement du serveur qui casserait l'application Android se voit dans les tests.
+
+**La clé de signature ne se perd pas** : une mise à jour doit être signée avec la même clé, sinon Android refuse de l'installer par-dessus. Elle reste hors du dépôt (`*.p12` est ignoré par git).
 
 ## Démarrage automatique (systemd)
 

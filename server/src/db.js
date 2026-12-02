@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Stella Caltagirone — My Pilot Personal Edition
-// Stockage SQLite fiche par fiche.
+// Stockage SQLite fiche par fiche. Même code sur le serveur, l'application de bureau et Android :
+// tout ce qui dépend de la plateforme passe par plateforme.js, et le SQL reste compatible SQLite 3.8
+// (Android 6) — pas d'« ON CONFLICT … DO UPDATE ».
 //
 // Chaque document (pilot, ideas) est découpé en enregistrements : une fiche par activité,
 // note, contact, idée…, plus un enregistrement par réglage global (paramètres, carte Pause…).
 // Chaque modification porte une horloge hybride (HLC) et un numéro de séquence local : c'est
 // ce qui permet la fusion entre appareils (voir sync.js). Les pages, elles, continuent de lire
 // et d'écrire un document entier : le découpage est fait ici.
-import { DatabaseSync } from 'node:sqlite';
-import fs from 'node:fs';
-import path from 'node:path';
-import crypto from 'node:crypto';
+import { DatabaseSync, fs, path, aleatoireHex, sha1Hex } from './plateforme.js';
 import { fusionner3, TAMPONS } from './fusion.js';
 
 /* collections découpées en fiches ; tout le reste d'un document est un réglage global */
@@ -87,7 +86,7 @@ export class Store {
     this.keepBases = opts.keepBases ?? 60;
     this.listeners = new Set();
     this.migrate();
-    this.deviceId = this.getMeta('device_id') || this.setMeta('device_id', opts.deviceId || crypto.randomBytes(6).toString('hex'));
+    this.deviceId = this.getMeta('device_id') || this.setMeta('device_id', opts.deviceId || aleatoireHex(6));
   }
 
   /* ---------- schéma ---------- */
@@ -115,7 +114,7 @@ export class Store {
   /** v1 → v2 : chaque document entier est découpé en fiches. */
   migrateDocumentsToRecords() {
     const docs = this.db.prepare('SELECT id, data, rev, updated_at FROM documents').all();
-    if (!this.getMeta('device_id')) this.setMeta('device_id', crypto.randomBytes(6).toString('hex'));
+    if (!this.getMeta('device_id')) this.setMeta('device_id', aleatoireHex(6));
     this.deviceId = this.getMeta('device_id');
     for (const d of docs) {
       const data = JSON.parse(d.data);
@@ -134,7 +133,7 @@ export class Store {
   getMeta(key) { const r = this.db.prepare('SELECT value FROM meta WHERE key=?').get(key); return r ? r.value : null; }
   setMeta(key, value) {
     if (value === null || value === undefined) this.db.prepare('DELETE FROM meta WHERE key=?').run(key);
-    else this.db.prepare('INSERT INTO meta(key, value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, String(value));
+    else this.db.prepare('INSERT OR REPLACE INTO meta(key, value) VALUES (?,?)').run(key, String(value));
     return value;
   }
   counter(key) {
@@ -170,7 +169,7 @@ export class Store {
         v.forEach((it, i) => {
           if (!it || typeof it !== 'object') return;
           if (typeof it.id !== 'string' || !it.id) {
-            it.id = 'r' + crypto.createHash('sha1').update(k + i + stable(it)).digest('hex').slice(0, 12);
+            it.id = 'r' + sha1Hex(k + i + stable(it)).slice(0, 12);
             assigned = true;
           }
           items.set(joinKey(k, it.id), stable(it));
@@ -214,9 +213,8 @@ export class Store {
         .run(doc, coll, id, json, json === null ? 1 : 0, hlc, origin, seq, ord);
       return;
     }
-    this.db.prepare(`INSERT INTO records(doc, coll, id, data, deleted, hlc, origin, seq, ord, parent) VALUES (?,?,?,?,?,?,?,?,?,?)
-      ON CONFLICT(doc, coll, id) DO UPDATE SET data=excluded.data, deleted=excluded.deleted, hlc=excluded.hlc,
-      origin=excluded.origin, seq=excluded.seq, parent=excluded.parent`).run(doc, coll, id, json, json === null ? 1 : 0, hlc, origin, seq, ord, parent);
+    this.db.prepare(`INSERT OR REPLACE INTO records(doc, coll, id, data, deleted, hlc, origin, seq, ord, parent) VALUES (?,?,?,?,?,?,?,?,?,?)`)
+      .run(doc, coll, id, json, json === null ? 1 : 0, hlc, origin, seq, ord, parent);
   }
 
   saveBase(doc, rev, data) {
@@ -337,8 +335,7 @@ export class Store {
     return r ? r.data : undefined;            // undefined : inconnue ; null : supprimée
   }
   setRecBase(doc, coll, id, json) {
-    this.db.prepare('INSERT INTO rec_bases(doc, coll, id, data) VALUES (?,?,?,?) ON CONFLICT(doc, coll, id) DO UPDATE SET data=excluded.data')
-      .run(doc, coll, id, json);
+    this.db.prepare('INSERT OR REPLACE INTO rec_bases(doc, coll, id, data) VALUES (?,?,?,?)').run(doc, coll, id, json);
   }
   /** Après un envoi accepté tel quel par l'autre côté : c'est la nouvelle version commune. */
   setRecBases(changes) {
@@ -471,9 +468,8 @@ export class Store {
   }
   setSyncState(remote, patch) {
     const s = { ...this.getSyncState(remote), ...patch };
-    this.db.prepare(`INSERT INTO sync_state(remote, pushed_seq, pulled_cursor, last_ok, last_error) VALUES (?,?,?,?,?)
-      ON CONFLICT(remote) DO UPDATE SET pushed_seq=excluded.pushed_seq, pulled_cursor=excluded.pulled_cursor,
-      last_ok=excluded.last_ok, last_error=excluded.last_error`).run(remote, s.pushed_seq, s.pulled_cursor, s.last_ok, s.last_error);
+    this.db.prepare('INSERT OR REPLACE INTO sync_state(remote, pushed_seq, pulled_cursor, last_ok, last_error) VALUES (?,?,?,?,?)')
+      .run(remote, s.pushed_seq, s.pulled_cursor, s.last_ok, s.last_error);
     return s;
   }
   pendingCount(remote, doc = null) {

@@ -4,6 +4,15 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versionnage :
 
 ## [Non publié]
 
+### Ajouts
+- **Application Android complète**, comme l'application de bureau (elle remplace celle de la 0.21, qui affichait le serveur) : interface embarquée dans l'APK, **données sur le téléphone** (base SQLite), **travail hors ligne**, **synchronisation avec votre serveur** par le jeton (toutes les 30 s, après chaque modification, au retour dans l'application), fusion champ par champ et journal des conflits.
+  - Le code du serveur est exécuté tel quel dans l'application (`db.js`, `sync.js`, `fusion.js`) par `android/web/serveur-local.js` ; seul `plateforme.js` change (`android/web/plateforme.js` : base SQLite du téléphone par un pont Java). Synchronisation par le pont réseau Java : rien à changer sur le serveur.
+  - Pas encore sur Android, et dit comme tel dans l'application : espaces partagés, Claude Code, exécution des veilles (le serveur s'en charge), instantanés de la base.
+  - Tests : `server/test/android.test.js` exécute le code du serveur sur la plateforme Android (synchronisation, hors ligne, fusion, SQL compatible Android 6).
+
+### Modifications
+- `db.js` : ce qui dépend de Node.js passe par `server/src/plateforme.js`, et le SQL n'utilise plus `ON CONFLICT … DO UPDATE` (SQLite 3.24, Android 11) mais `INSERT OR REPLACE`, au résultat identique ici.
+
 ## [0.22.0] - 2026-12-02
 
 ### Modifications
