@@ -4,6 +4,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versionnage :
 
 ## [Non publié]
 
+## [0.24.1] - 2026-12-02
+
 ### Corrections
 - **Le compteur de traitement réapparaissait** depuis la 0.20.0 : la pro a renommé son réglage (`mod_dtdict` → `mod_compteur`, et la rubrique automatique `dtdict` → `compteur`) en 1.0-public, et la perso continuait à désactiver l'ancien nom. Il est de nouveau masqué, y compris sur les données où il avait été réactivé.
 
