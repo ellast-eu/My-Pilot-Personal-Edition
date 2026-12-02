@@ -2,7 +2,7 @@
 
 Pilotage des activités personnelles, dérivé de PST·PILOT, avec le Cristallisoir intégré pour faire mûrir les idées jusqu'aux projets.
 
-- **Pilotage** : la journée, le prochain jour, les activités, le journal, les contacts — le moteur de My Pilot Pro 1.12-public (ex-PST·PILOT), réglé pour la vie hors travail (catégories Projet, Maison, Formation, Démarche, Loisir ; modules professionnels désactivés).
+- **Pilotage** : la journée, le prochain jour, les activités, le journal, les contacts — le moteur de My Pilot Pro 1.16-public (ex-PST·PILOT), réglé pour la vie hors travail (catégories Projet, Maison, Formation, Démarche, Loisir ; modules professionnels désactivés).
 - **Idées** : boîte à idées en bulles ou en tableau, regroupement automatique en méta-idées, cristallisation par Claude, puis conversion en activité du pilotage avec ses tâches.
 - **Application de bureau** (.deb, .exe) : fonctionne seule, sans navigateur ni réseau, avec sa propre base ; elle se synchronise fiche par fiche avec le serveur.
 - **Données** : une base SQLite, avec un historique des versions, des instantanés quotidiens et une réplication continue vers un stockage distant.
@@ -261,3 +261,15 @@ docs/          architecture, sauvegardes, versions
 ```
 
 `web/pilot/index.html` est généré : modifier `scripts/build_pilot.py` ou `web/pilot/perso.js`, puis `python3 scripts/build_pilot.py`.
+
+## Licence
+
+**GNU General Public License v3 ou ultérieure** (`GPL-3.0-or-later`), comme My Pilot Professional Edition dont la perso dérive : texte intégral dans [LICENSE](LICENSE).
+
+Ce programme est un logiciel libre : vous pouvez l'utiliser, l'étudier, le redistribuer et le modifier. La contrepartie est le partage : **toute version modifiée que vous distribuez doit l'être sous la même licence, avec son code source** — pour les paquets `.deb` et `.exe` et pour l'APK Android, le code source correspondant est ce dépôt, à la version de la release.
+
+Il est distribué dans l'espoir qu'il sera utile, mais **sans aucune garantie**, sans même la garantie implicite de qualité marchande ou d'adéquation à un usage particulier.
+
+L'avis de licence figure en tête de chaque fichier source (`SPDX-License-Identifier: GPL-3.0-or-later`) et dans la fenêtre **À propos** de l'application.
+
+© 2026 Stella Caltagirone

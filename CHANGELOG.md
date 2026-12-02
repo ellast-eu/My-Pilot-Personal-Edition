@@ -4,6 +4,11 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versionnage :
 
 ## [Non publié]
 
+### Modifications
+- **Licence : GNU GPL v3 ou ultérieure** (`GPL-3.0-or-later`), comme My Pilot Professional Edition. Texte intégral dans `LICENSE` ; licence déclarée dans `desktop/package.json` (paquets `.deb` et `.exe`) et `server/package.json` ; avis court (`SPDX-License-Identifier`) en tête des fichiers sources ; en-tête du pilotage généré au nom de la perso ; section Licence du README.
+- **Base My Pilot Pro 1.16-public** (au lieu de 1.12-public). Ce que la pro apporte : une tâche est qualifiée (engagement ou rappel) d'où qu'elle vienne, y compris depuis « Action terminée » ; les listes sur mesure sont conservées ; bandeau des fiches ; numéros de téléphone reconnus (préfixe 0033 compris) ; saisie en cours préservée quand l'écran se redessine.
+  - `scripts/build_pilot.py` : 53 patchs, appliqués l'un après l'autre sans échec ni doublon (ancres en `.*?` : 19 lignes au plus) ; aucune dépendance de la couche perso disparue.
+
 ## [0.21.0] - 2026-11-24
 
 ### Ajouts

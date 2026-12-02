@@ -5,7 +5,7 @@
   "description": "Pilotage de vie personnel, avec gestionnaire d'activités, d'idées, de contacts, journal...",
   "author": "Stella Caltagirone <stella.caltagirone@proton.me>",
   "homepage": "https://ellast.eu",
-  "license": "UNLICENSED",
+  "license": "GPL-3.0-or-later",
   "private": true,
   "main": "main.cjs",
   "scripts": {

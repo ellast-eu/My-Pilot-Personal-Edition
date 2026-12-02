@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Stella Caltagirone — My Pilot Personal Edition
 // Veilles : des flux RSS/Atom collectés à intervalle régulier, filtrés, dédoublonnés, et rangés en
 // fiches dans l'onglet Veilles. Configuration et fiches vivent dans le document « veilles »
 // (synchronisé comme le reste) ; chaque veille est exécutée par l'appareil qu'on lui a choisi :

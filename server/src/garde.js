@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Stella Caltagirone — My Pilot Personal Edition
 // Protection contre les essais de mots de passe et de jetons en série (serveur exposé sur Internet).
 //
 // Par adresse : les 5 premiers échecs sur 15 min passent sans délai, puis chaque échec impose une

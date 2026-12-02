@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Stella Caltagirone — My Pilot Personal Edition
 package eu.ellast.mypilot;
 
 import android.app.Activity;

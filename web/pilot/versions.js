@@ -1,9 +1,12 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Stella Caltagirone — My Pilot Personal Edition
 /* My Pilot Personal Edition — journal des versions de la perso.
  * Chargé dans <head>, avant le script principal (voir scripts/build_pilot.py) :
  * la fenêtre À propos l'affiche à part, au-dessus du journal de My Pilot Pro.
  * Une ligne par version, de la plus récente à la plus ancienne ; le détail est dans CHANGELOG.md.
  */
 window.persoVersions=[
+ ["0.22.0","Base My Pilot Pro 1.16-public. Licence GNU GPL v3 ou ultérieure, comme la pro."],
  ["0.21.0","Application Android : l'interface de votre serveur en plein écran, exports et imports de fichiers, bouton Retour. Exports au nom de la perso."],
  ["0.20.0","Base My Pilot Pro 1.12-public : Options dans le bandeau et en six sections, échéance qui dit si c'est un engagement ou un rappel, calcul de charge, profils d'import ; plus d'onglet Rapport."],
  ["0.19.0","Base My Pilot Pro 3.38.0 : suivi de projet (onglet Projets, jalons, avancement, échéance qui ne se reporte pas sans motif), types d'événement ; l'onglet Données s'appelle Options."],

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Stella Caltagirone — My Pilot Personal Edition
 // Synchronisation fiche par fiche entre un appareil et le serveur distant (« hub »).
 //
 // Un échange = l'appareil envoie ses fiches modifiées depuis le dernier envoi, le hub les

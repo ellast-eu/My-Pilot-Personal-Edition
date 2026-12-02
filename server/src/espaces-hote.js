@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Stella Caltagirone — My Pilot Personal Edition
 // Rôle « hôte » des espaces partagés : le serveur stocke et relaie des fiches chiffrées qu'il ne
 // peut pas lire, et gère qui y a accès (membres, jetons, invitations, clés enveloppées).
 //

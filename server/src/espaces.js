@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Stella Caltagirone — My Pilot Personal Edition
 // Rôle « appareil » des espaces partagés : identité, espaces rejoints, invitations, et
 // synchronisation chiffrée de bout en bout avec l'hôte de chaque espace.
 //

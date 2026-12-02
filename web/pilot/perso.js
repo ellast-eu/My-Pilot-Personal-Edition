@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Stella Caltagirone — My Pilot Personal Edition
 /* My Pilot Personal Edition — couche personnelle posée sur PST·PILOT (non modifié, voir scripts/build_pilot.py).
  *
  * 1. Profil personnel : listes, catégories et modules adaptés à la vie hors travail.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Stella Caltagirone — My Pilot Personal Edition
 // Sessions de l'interface web : un cookie signé remplace l'authentification « Basic » du navigateur,
 // que certains navigateurs gérés (Edge en entreprise, par stratégie) n'affichent jamais.
 //

@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Stella Caltagirone — My Pilot Personal Edition
 # Lance « compose » avec le moteur de conteneurs présent sur la machine : Docker ou Podman.
 #   scripts/compose.sh up -d --build
 # Ordre de recherche : $COMPOSE (imposé, ex. COMPOSE="podman-compose"), podman compose, podman-compose, docker compose.

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Stella Caltagirone — My Pilot Personal Edition
 # Construit l'APK Android de My Pilot Personal Edition, sans Android Studio ni Gradle :
 # uniquement les outils Android empaquetés par Debian / Ubuntu.
 #

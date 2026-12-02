@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Stella Caltagirone — My Pilot Personal Edition
 // Fusion à trois voies, champ par champ.
 //
 // À partir de la version commune (base), de la nôtre et de l'autre : un champ modifié d'un seul

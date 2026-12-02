@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Stella Caltagirone — My Pilot Personal Edition
 // Réglages modifiables depuis l'application (Options → Réglages).
 //
 // Valeur effective = valeur saisie dans l'application (table meta, propre à cette machine,

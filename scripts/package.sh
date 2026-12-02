@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Stella Caltagirone — My Pilot Personal Edition
 # Archive du projet, avec son historique Git, dans un dossier qui porte la version :
 #   dist/my-pilot-personal-edition-vX.Y.Z.zip  →  my-pilot-personal-edition-vX.Y.Z/
 # Usage : scripts/package.sh   (version lue dans VERSION ; l'arbre de travail doit être propre)

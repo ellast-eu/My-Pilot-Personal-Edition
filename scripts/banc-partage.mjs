@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Stella Caltagirone — My Pilot Personal Edition
 // Banc d'essai du partage, sur une seule machine, sans toucher à vos vraies données.
 //
 // Lance trois instances dans un dossier temporaire :

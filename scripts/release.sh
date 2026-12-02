@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Stella Caltagirone — My Pilot Personal Edition
 # Publie une version : met à jour VERSION, date l'entrée « Non publié » du CHANGELOG, commit et tag.
 # Usage : scripts/release.sh 0.2.0
 set -euo pipefail
