@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Stella Caltagirone — My Pilot Personal Edition
 // Pont vers Claude Code (CLI `claude`), connecté à un compte claude.ai (Pro/Max).
 // L'usage est décompté de l'abonnement, pas d'un compte API.
 import { spawn } from 'node:child_process';

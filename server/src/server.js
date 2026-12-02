@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Stella Caltagirone — My Pilot Personal Edition
 // Serveur My Pilot Personal Edition : fichiers statiques + API JSON. Aucune dépendance externe.
 import http from 'node:http';
 import fs from 'node:fs';

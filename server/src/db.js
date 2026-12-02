@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Stella Caltagirone — My Pilot Personal Edition
 // Stockage SQLite fiche par fiche.
 //
 // Chaque document (pilot, ideas) est découpé en enregistrements : une fiche par activité,

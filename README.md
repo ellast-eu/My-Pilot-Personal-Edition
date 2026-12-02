@@ -2,7 +2,7 @@
 
 Pilotage des activités personnelles, dérivé de PST·PILOT, avec le Cristallisoir intégré pour faire mûrir les idées jusqu'aux projets.
 
-- **Pilotage** : la journée, le prochain jour, les activités, le journal, les contacts — le moteur de My Pilot Pro 1.12-public (ex-PST·PILOT), réglé pour la vie hors travail (catégories Projet, Maison, Formation, Démarche, Loisir ; modules professionnels désactivés).
+- **Pilotage** : la journée, le prochain jour, les activités, le journal, les contacts — le moteur de My Pilot Pro 1.16-public (ex-PST·PILOT), réglé pour la vie hors travail (catégories Projet, Maison, Formation, Démarche, Loisir ; modules professionnels désactivés).
 - **Idées** : boîte à idées en bulles ou en tableau, regroupement automatique en méta-idées, cristallisation par Claude, puis conversion en activité du pilotage avec ses tâches.
 - **Application de bureau** (.deb, .exe) : fonctionne seule, sans navigateur ni réseau, avec sa propre base ; elle se synchronise fiche par fiche avec le serveur.
 - **Données** : une base SQLite, avec un historique des versions, des instantanés quotidiens et une réplication continue vers un stockage distant.
@@ -119,6 +119,26 @@ Protections de l'application :
 - **essais en série freinés** : après 5 échecs (mot de passe, jeton, invitation) depuis une même adresse, attente croissante de 1 à 60 s ; au 20ᵉ, adresse bloquée 15 min. Les échecs apparaissent dans `docker compose logs app` ;
 - **seules routes sans mot de passe** : `/api/health` (répond `{"ok":true}`, rien d'autre), la page `/connexion/`, la page `/rejoindre/` qui explique les liens d'invitation, et les routes des espaces, protégées par les jetons de membre ;
 - les scripts peuvent toujours s'authentifier en « Basic » (`curl -u identifiant:motdepasse`).
+
+## Application Android
+
+`android/` contient une petite application Android (« My Pilot ») qui ouvre l'interface de **votre serveur** en plein écran : page de connexion, puis pilotage, session gardée 30 jours. Les données restent sur le serveur ; il faut donc du réseau. Les espaces partagés n'y apparaissent pas (ils ne se déchiffrent que dans l'application de bureau), comme dans un navigateur.
+
+- Au premier lancement, elle demande l'adresse du serveur (`https://…`, la racine, sans `/pilot`). En cas de serveur injoignable : Réessayer, Changer l'adresse ou Quitter.
+- Exports (JSON, CSV, idées) : Android demande où enregistrer le fichier. Imports : sélecteur de fichiers du système.
+- Bouton Retour : ferme d'abord la fenêtre ouverte dans la page, puis revient en arrière.
+- Liens vers d'autres sites : ouverts dans le navigateur.
+- Android 6 minimum. Installation hors Play Store : autoriser « Installer des applications inconnues » pour l'application qui ouvre l'APK (Fichiers, navigateur…).
+
+Construction, sans Android Studio ni Gradle, avec les outils Android de Debian / Ubuntu :
+
+```bash
+sudo apt install aapt apksigner zipalign android-sdk-platform-23 dalvik-exchange openjdk-17-jdk-headless
+ANDROID_KEYSTORE=~/cles/mypilot.p12 ANDROID_KEYSTORE_PASS=… android/build.sh
+# → dist/my-pilot-personal-edition-v<VERSION>.apk
+```
+
+**La clé de signature ne se perd pas** : une mise à jour doit être signée avec la même clé, sinon Android refuse de l'installer par-dessus (il faudrait désinstaller, et se reconnecter). Elle reste hors du dépôt (`*.p12` est ignoré par git).
 
 ## Démarrage automatique (systemd)
 
@@ -241,3 +261,15 @@ docs/          architecture, sauvegardes, versions
 ```
 
 `web/pilot/index.html` est généré : modifier `scripts/build_pilot.py` ou `web/pilot/perso.js`, puis `python3 scripts/build_pilot.py`.
+
+## Licence
+
+**GNU General Public License v3 ou ultérieure** (`GPL-3.0-or-later`), comme My Pilot Professional Edition dont la perso dérive : texte intégral dans [LICENSE](LICENSE).
+
+Ce programme est un logiciel libre : vous pouvez l'utiliser, l'étudier, le redistribuer et le modifier. La contrepartie est le partage : **toute version modifiée que vous distribuez doit l'être sous la même licence, avec son code source** — pour les paquets `.deb` et `.exe` et pour l'APK Android, le code source correspondant est ce dépôt, à la version de la release.
+
+Il est distribué dans l'espoir qu'il sera utile, mais **sans aucune garantie**, sans même la garantie implicite de qualité marchande ou d'adéquation à un usage particulier.
+
+L'avis de licence figure en tête de chaque fichier source (`SPDX-License-Identifier: GPL-3.0-or-later`) et dans la fenêtre **À propos** de l'application.
+
+© 2026 Stella Caltagirone

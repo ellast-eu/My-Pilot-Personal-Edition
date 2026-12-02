@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Stella Caltagirone — My Pilot Personal Edition
 // Chiffrement de bout en bout des espaces partagés, avec node:crypto uniquement.
 //
 // - Identité d'un appareil : paire X25519.

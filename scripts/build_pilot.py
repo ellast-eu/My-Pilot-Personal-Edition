@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Stella Caltagirone — My Pilot Personal Edition
 """Construit web/pilot/index.html à partir de la version d'origine de My Pilot Pro (ex-PST·PILOT).
 
 L'original reste intact dans vendor/ : pour reprendre une nouvelle version de la pro,
@@ -13,12 +15,16 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SOURCE = ROOT / 'vendor' / 'mypilot-pro-1.12-public.html'
+SOURCE = ROOT / 'vendor' / 'mypilot-pro-1.16-public.html'
 TARGET = ROOT / 'web' / 'pilot' / 'index.html'
 
 PATCHES = [
     # (description, motif, remplacement, regex?)
-    # --- reprise de My Pilot Pro (3.21.0, 3.33.0, 3.38.0, 1.12-public) ---
+    # --- reprise de My Pilot Pro (3.21.0, 3.33.0, 3.38.0, 1.12-public, 1.16-public) ---
+    ("avis de licence : en-tête de la perso (GNU GPL v3 ou ultérieure, comme la pro)",
+     "  My Pilot Professional Edition — outil de pilotage d'activité en un seul fichier.\n",
+     "  My Pilot Personal Edition — pilotage personnel, dérivé de My Pilot Professional Edition.\n"
+     "  Source complète (serveur, application de bureau, Android) : dépôt My Pilot Personal Edition.\n", False),
     ("titre de l'onglet",
      r'<title>My Pilot Professional Edition</title>',
      '<title>My Pilot Personal Edition</title>', True),
@@ -185,6 +191,19 @@ PATCHES = [
     ("à propos : bouton du journal de la perso",
      'else if(a==="ap-versions") ouvrirApropos("versions");',
      'else if(a==="ap-versions") ouvrirApropos("versions");\n    else if(a==="ap-versions-perso") ouvrirApropos("versions-perso");', False),
+    # --- exports : au nom de la perso (1.12-public) ---
+    ("exports : nom de l'application dans l'en-tête du fichier",
+     'meta:{app:"My Pilot Professional Edition",',
+     'meta:{app:"My Pilot Personal Edition",', False),
+    ("exports : nom de l'application à l'enregistrement",
+     'D.meta.app="My Pilot Professional Edition";',
+     'D.meta.app="My Pilot Personal Edition";', False),
+    ("exports : noms de fichiers de la perso (mypilot-pro-… → my-pilot-personal-edition-…)",
+     'function telecharger(nom,contenu,mime){\n',
+     'function telecharger(nom,contenu,mime){\n  nom=String(nom).replace(/^mypilot-pro-/,"my-pilot-personal-edition-");\n', False),
+    ("exports : pas d'export des vérifications (CSV)",
+     "      +'<button class=\"b creux\" data-act=\"exp-csvv\">Exporter les vérifications (CSV)</button>'\n",
+     '', False),
     # --- rapport : pas de rapport dans la perso (1.12-public) ---
     ("rapport : rubriques du compteur et de l'assistance retirées de la liste",
      '  ["compteur","Compteur de traitement","Charge et production"],\n'

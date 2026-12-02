@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Stella Caltagirone — My Pilot Personal Edition
 /* Aide intégrée de My Pilot Personal Edition.
    Contenu : un tableau de rubriques (id, titre, vues associées, texte HTML). La fenêtre d'aide
    s'ouvre avec le bouton « Aide » de l'en-tête, la touche F1 (sur la rubrique de l'onglet affiché)

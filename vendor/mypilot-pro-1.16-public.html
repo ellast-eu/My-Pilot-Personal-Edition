@@ -863,7 +863,7 @@ hr.sep{border:0;border-top:1px solid var(--trait);margin:18px 0}
 "use strict";
 
 /* ================= etat ================= */
-var APP_VERSION = "1.12-public";
+var APP_VERSION = "1.16-public";
 
 /* ============================================================
    NOM DU POSTE — a modifier ici lors du deploiement sur un
@@ -2518,6 +2518,27 @@ function normaliser(o){
     if(!aP) v.parametres.rubriques.push({id:"r-perm",nom:"Permanence téléphonique",famille:"regalien",auto:"appels"});
     v.parametres.mig_appels=true;
   }
+  /* normaliser() part d'une structure vierge et recopie les cles qu'il CONNAIT : tout
+     ce qu'il ne nomme pas est perdu. Une liste creee a la volee par « + Ajouter a la
+     liste », par le bouton « Nouvelle liste » ou par une configuration importee porte
+     justement un nom que ce code ignore. Le fichier la contenait bien — c'est la
+     lecture qui la jetait. Et le defaut se refermait sur lui-meme : le menu deroulant
+     recreait aussitot la cle VIDE, et l'enregistrement suivant ecrasait les valeurs
+     pour de bon.
+
+     On recopie donc ce qui reste, a condition que ce soit une liste de valeurs simples :
+     il n'est pas question de ressusciter n'importe quel objet tombe la par accident. */
+  for(var _k in p){
+    if(!p.hasOwnProperty(_k)) continue;
+    if(v.parametres[_k]!==undefined) continue;
+    if(!estTableau(p[_k])) continue;
+    var _ok=true;
+    for(var _i=0;_i<p[_k].length;_i++){
+      var _t2=typeof p[_k][_i];
+      if(_t2!=="string" && _t2!=="number"){ _ok=false; break }
+    }
+    if(_ok) v.parametres[_k]=p[_k].map(String);
+  }
   /* la date derivee depend du jour courant : on la recalcule a chaque chargement,
      sinon un dossier dont l'evenement est passe garderait une date de reference
      perimee jusqu'a la prochaine saisie. */
@@ -2752,6 +2773,7 @@ function fragPermanence(){
     +'<input type="tel" id="apTel" placeholder="Téléphone" style="flex:0 1 150px;min-width:115px">'
     +'<input type="text" id="apQui" placeholder="Qui appelle" style="flex:1;min-width:120px">'
   +'</div>'
+  +fragRecoTel()
   +'<div class="ligne" style="margin:6px 0 0">'
     +'<input type="text" id="apEnt" placeholder="Entreprise" list="dlEnt" style="flex:1;min-width:130px">'
     +'<datalist id="dlEnt">'+orgsTri().map(function(x){ return '<option value="'+esc(x.nom)+'">' }).join("")+'</datalist>'
@@ -2848,23 +2870,17 @@ function editerAppel(id){
 }
 function telNorm(t){
   var d=String(t||"").replace(/[^0-9]/g,"");
-  if(d.length===12 && d.indexOf("0033")===0) d="0"+d.slice(4);
-  else if(d.length===11 && d.indexOf("33")===0) d="0"+d.slice(2);
+  /* « 0033 » suivi d'un numero francais fait TREIZE chiffres (0033 + 9), pas douze :
+     la longueur exigee ici etait fausse, et « 0033 4 72 00 11 22 » n'etait donc jamais
+     rapproche de « 04 72 00 11 22 ». On coupe desormais le prefixe parce qu'il est la,
+     sans le subordonner a une longueur : aucun numero local francais ne commence par
+     « 00 », la forme ne peut donc etre qu'internationale. */
+  if(d.indexOf("0033")===0) d="0"+d.slice(4);
+  else if(d.indexOf("33")===0 && d.length===11) d="0"+d.slice(2);
   return d;
 }
-function chercherContact(tel){
-  var n=telNorm(tel),i;
-  if(n.length<6) return null;
-  var l=(D.appels||[]).slice().reverse();
-  for(i=0;i<l.length;i++)
-    if(telNorm(l[i].tel)===n && (l[i].qui||l[i].entreprise))
-      return {qui:l[i].qui||"",entreprise:l[i].entreprise||"",commune:l[i].commune||""};
-  for(i=0;i<D.chantiers.length;i++)
-    if(telNorm(D.chantiers[i].contact_tel)===n && (D.chantiers[i].contact_nom||D.chantiers[i].tiers))
-      return {qui:D.chantiers[i].contact_nom||"",entreprise:D.chantiers[i].tiers||"",
-              commune:D.chantiers[i].commune||""};
-  return null;
-}
+/* conservee pour ses appelants : elle delegue desormais a reconnaitreTel() */
+function chercherContact(tel){ return reconnaitreTel(tel) }
 function tracerVerification(r){
   (D.appels||(D.appels=[])).push({
     id:uid(),date:auj(),heure:hNow(),nature:"verif",
@@ -2914,6 +2930,91 @@ function lireRappels(){
     if(!l[i]) return;
     l[i][k] = (k==="minutes") ? Math.max(1,+e.value||15) : e.value;
   });
+}
+/* ================= reconnaissance d'un numero =================
+   La reconnaissance existait deja, mais a deux defauts : elle ne regardait pas le
+   module Contacts — l'endroit meme ou l'on tient les gens qu'on connait — et elle ne
+   s'executait qu'a l'ENREGISTREMENT, dans un toast, une fois l'appel note. Pendant la
+   conversation, c'est-a-dire au seul moment ou ca sert, l'ecran ne disait rien.
+
+   Elle remonte donc dans la saisie, et interroge trois sources dans l'ordre de leur
+   autorite : un contact (on l'a saisi expres), un appel precedent (on l'a deja eu au
+   bout du fil), une activite (le numero figure dans un dossier). */
+function reconnaitreTel(tel){
+  var n=telNorm(tel);
+  if(n.length<6) return null;
+  var r=null,i;
+  (D.contacts||[]).forEach(function(c){
+    if(r || c.archive) return;
+    if(telNorm(c.tel)===n || telNorm(c.mobile)===n)
+      r={source:"contact",contact_id:c.id,
+         qui:((c.prenom?c.prenom+" ":"")+(c.nom||"")).trim(),
+         entreprise:nomOrg(c.org_id),commune:"",fonction:c.fonction||""};
+  });
+  if(!r){
+    var l=(D.appels||[]).slice().reverse();
+    for(i=0;i<l.length;i++)
+      if(telNorm(l[i].tel)===n && (l[i].qui||l[i].entreprise)){
+        r={source:"appel",contact_id:"",qui:l[i].qui||"",
+           entreprise:l[i].entreprise||"",commune:l[i].commune||"",fonction:""};
+        break;
+      }
+  }
+  if(!r){
+    for(i=0;i<D.chantiers.length;i++)
+      if(telNorm(D.chantiers[i].contact_tel)===n
+         && (D.chantiers[i].contact_nom||D.chantiers[i].tiers)){
+        r={source:"activite",contact_id:"",activite_id:D.chantiers[i].id,
+           qui:D.chantiers[i].contact_nom||"",entreprise:D.chantiers[i].tiers||"",
+           commune:D.chantiers[i].commune||"",fonction:""};
+        break;
+      }
+  }
+  if(!r) return null;
+  /* l'historique vaut autant que l'identite : savoir qu'on a deja eu quelqu'un trois
+     fois, et pourquoi la derniere, change la facon de prendre l'appel. */
+  var passes=(D.appels||[]).filter(function(a){ return telNorm(a.tel)===n });
+  r.nb=passes.length;
+  r.dernier=passes.length?passes[passes.length-1]:null;
+  return r;
+}
+function fragRecoTel(){
+  var e=$("#apTel"), r=e?reconnaitreTel(e.value):null;
+  if(!r) return "";
+  var src={contact:"fiche contact",appel:"appel pr\u00e9c\u00e9dent",activite:"activit\u00e9"}[r.source];
+  var h='<span class="etiq">'+esc(src)+'</span> <b>'+esc(r.qui||"sans nom")+'</b>'
+    +(r.fonction?' <span style="color:var(--encre-3)">'+esc(r.fonction)+'</span>':"")
+    +(r.entreprise?' \u00b7 '+esc(r.entreprise):"");
+  if(r.nb) h+=' \u00b7 '+r.nb+' appel(s), dernier le '+esc(libCourt(r.dernier.date))
+    +(r.dernier.objet?' : '+esc(r.dernier.objet):"");
+  h+=' <button class="lien" data-act="reco-reprendre">reprendre</button>';
+  if(r.contact_id) h+=' <button class="lien" data-reco-contact="'+esc(r.contact_id)+'">voir la fiche</button>';
+  return '<div class="note-aide" id="recoTel" style="margin:4px 0 0;line-height:1.5">'+h+'</div>';
+}
+function majRecoTel(){
+  var h=$("#recoTel"), neuf=fragRecoTel();
+  if(h){
+    if(!neuf){ h.remove(); return }
+    h.outerHTML=neuf; return;
+  }
+  if(!neuf) return;
+  var t=$("#apTel");
+  if(t && t.parentNode && t.parentNode.parentNode)
+    t.parentNode.insertAdjacentHTML("afterend",neuf);
+}
+/* On ne remplit que le vide : ce qui a deja ete tape pendant l'appel l'emporte toujours
+   sur ce que l'on croit savoir du numero. */
+function reprendreReco(){
+  var t=$("#apTel"), r=t?reconnaitreTel(t.value):null;
+  if(!r) return;
+  var mis=[];
+  [["apQui",r.qui],["apEnt",r.entreprise],["apCom",r.commune]].forEach(function(x){
+    var e=$("#"+x[0]);
+    if(e && !e.value.trim() && x[1]){ e.value=x[1]; mis.push(x[1]) }
+  });
+  if(!mis.length){ toast("Rien \u00e0 reprendre : les champs sont d\u00e9j\u00e0 remplis"); return }
+  toast("Repris : "+mis.join(" \u00b7 "));
+  var o=$("#apObj"); if(o) o.focus();
 }
 function ajouterAppel(){
   var q=$("#apQui"),o=$("#apObj"),tel=$("#apTel"),ent=$("#apEnt"),com=$("#apCom");
@@ -4353,7 +4454,11 @@ function editerChantier(id){
       }).join("")
       : '<div class="note-aide" style="margin:0">Aucune note rattachée à cette activité.</div>');
   ficheEnCours=id;
-  ouvrirModale(catDe(c).lib+" — "+(c.reference||c.libelle)
+  /* Le bandeau ne montrait que la reference quand elle existait, et le libelle sinon :
+     deux fiches du meme lot se ressemblaient donc trait pour trait. Les deux figurent
+     desormais, le libelle d'abord — c'est ce qui se reconnait — la reference ensuite. */
+  var _t=[c.libelle,c.reference].filter(function(x){ return String(x||"").trim() });
+  ouvrirModale(catDe(c).lib+" — "+(_t.length?_t.join(" \u00b7 "):"sans libell\u00e9")
       +(estArchive(c)?"  · archivé le "+libCourt(c.archive):""),formChantier(c)+fragProjet(c)+evts+histo,[
     (estArchive(c)
       ? {txt:"Désarchiver",classe:"creux",fn:function(){
@@ -4739,9 +4844,18 @@ function cloreSuite(id,retour){
     +'<div class="grille">'
       +'<label class="champ">Et ensuite<input type="text" id="suiteSuivTxt" '
         +'placeholder="Ex : relancer si pas de retour"></label>'
-      +'<label class="champ">Échéance'+inDate('id="suiteSuivEch"',"")+'</label>'
+      +'<label class="champ">Date'+inDate('id="suiteSuivEch"',"")+'</label>'
+      +'<label class="champ">Ce que cette date veut dire<select id="suiteSuivNat">'
+        +'<option value="rappel">\u00c0 revoir le</option>'
+        +'<option value="limite">\u00c0 faire avant</option></select></label>'
+      +'<label class="champ">Charge<select id="suiteSuivCout">'
+        +PALIERS.map(function(x){ return '<option value="'+x[0]+'"'
+          +(x[0]===regCharge().defaut?' selected':"")+'>'+esc(libPalier(x[0]))+'</option>' }).join("")
+        +'</select></label>'
     +'</div>'
-    +'<div class="note-aide" style="margin:2px 0 0">Laissez vide si l\u2019action est close.</div>';
+    +'<div class="note-aide" style="margin:2px 0 0">Laissez vide si l\u2019action est close. '
+      +'<b>\u00c0 revoir le</b> : un rappel, son jour peut glisser. <b>\u00c0 faire avant</b> : un engagement, '
+      +'sa date ne bouge pas.</div>';
   ouvrirModale("Action terminée",corps,[
     {txt:"Sans note",classe:"creux",fn:function(){ validerSuite(false) }},
     {txt:"Annuler",fn:function(){
@@ -4760,7 +4874,10 @@ function validerSuite(avecNote){
   /* la suite suivante se saisit dans la meme fenetre : elle vaut pour « Sans note » aussi */
   var sq=$("#suiteSuivTxt")?$("#suiteSuivTxt").value.trim():"";
   var se=$("#suiteSuivEch")?$("#suiteSuivEch").value:"";
-  var suivante=sq?{texte:sq,echeance:se,fait:false}:null;
+  var suivante=sq?{texte:sq,echeance:se,fait:false,
+    nature:($("#suiteSuivNat")?$("#suiteSuivNat").value:"rappel"),
+    cout:($("#suiteSuivCout")?$("#suiteSuivCout").value:""),
+    ech_origine:"",reports_auto:0}:null;
   if(n.suite) n.suite.fait=true;
   if(txt || suivante){
     D.notes.push({id:uid(),date:auj(),heure:hNow(),
@@ -9572,13 +9689,23 @@ function ouvrirRapport(){
       }}]);
 }
 /* ================= rendu global ================= */
+/* Un rappel qui s'enclenche appelle rendre(), qui reecrit la vue du jour — formulaire
+   d'appel compris. Les champs en cours de saisie sont donc sauves puis remis en place.
+   Cette liste etait ecrite DEUX fois, a tenir synchronisees a la main, et « apMotif »
+   — ajoute plus tard, quand les motifs sont devenus une liste gerable — ne figurait
+   dans ni l'une ni l'autre. Il reprenait donc la premiere valeur de la liste a chaque
+   redessin : armer un rappel, l'eteindre, ou simplement le laisser sonner suffisait a
+   perdre le motif qu'on venait de choisir, au milieu de l'appel.
+
+   Une seule liste desormais, et un champ de plus ne se perdra plus par oubli. */
+var CHAMPS_EN_COURS = ["apTel","apQui","apObj","apEnt","apCom","apAff","apMotif"];
 function rendre(){
   if(!rendre.__veille){ rendre.__veille=true; veillerChampsFr() }
   var m=$("#vue");
   if(!fichierCharge && vueActive!=="donnees" && vueActive!=="param") vueActive="donnees";
   var sauveNote=$("#noteRapide")?$("#noteRapide").value:null;
   var sauveVigi=$("#vigiTxt")?$("#vigiTxt").value:null;
-  var sauveAp=["apTel","apQui","apObj","apEnt","apCom","apAff"].map(function(i){ return $("#"+i)?$("#"+i).value:null });
+  var sauveAp=CHAMPS_EN_COURS.map(function(i){ return $("#"+i)?$("#"+i).value:null });
   var sauveLienQ=$("#lienQ")?$("#lienQ").value:null;
   var sauveCtQ=$("#ctq")?$("#ctq").value:null;
   var sauveId=["idTitre","idNote"].map(function(i){ return $("#"+i)?$("#"+i).value:null });
@@ -9595,8 +9722,14 @@ function rendre(){
   else m.innerHTML=vueDonnees();
   if(sauveNote && $("#noteRapide")) $("#noteRapide").value=sauveNote;
   if(sauveVigi && $("#vigiTxt")) $("#vigiTxt").value=sauveVigi;
-  ["apTel","apQui","apObj","apEnt","apCom","apAff"].forEach(function(i,k){
-    if(sauveAp[k] && $("#"+i)) $("#"+i).value=sauveAp[k];
+  CHAMPS_EN_COURS.forEach(function(i,k){
+    /* une liste ne se remet que sur une valeur qu'elle propose encore : si le motif
+       a ete retire des parametres entre-temps, on laisse le menu sur son defaut
+       plutot que de le planter sur une valeur vide. */
+    var e=$("#"+i);
+    if(!sauveAp[k] || !e) return;
+    e.value=sauveAp[k];
+    if(e.tagName==="SELECT" && e.value!==sauveAp[k] && e.options.length) e.selectedIndex=0;
   });
   if(sauveLienQ && $("#lienQ")) $("#lienQ").value=sauveLienQ;
   if(sauveCtQ && $("#ctq")){ $("#ctq").value=sauveCtQ; }
@@ -9644,6 +9777,11 @@ function ajouterNote(){
 }
 
 var JOURNAL_VERSIONS = [
+  ["1.16-public","<b>Correctif : un rappel qui s\u2019enclenche vidait le motif de l\u2019appel en cours.</b> Armer un rappel, l\u2019\u00e9teindre, ou simplement le laisser sonner redessine la vue du jour, formulaire d\u2019appel compris. Les champs en cours de saisie sont sauv\u00e9s puis remis en place \u2014 mais la liste des champs \u00e0 pr\u00e9server \u00e9tait \u00e9crite <b>deux fois</b>, \u00e0 tenir synchronis\u00e9es \u00e0 la main, et le menu du motif, ajout\u00e9 plus tard, ne figurait dans ni l\u2019une ni l\u2019autre : il reprenait la premi\u00e8re valeur de la liste \u00e0 chaque redessin, au milieu de l\u2019appel. Les deux listes n\u2019en font plus qu\u2019une, le motif y figure, et un champ ajout\u00e9 demain ne se perdra plus par oubli."],
+  ["1.15-public","<b>Le num\u00e9ro compos\u00e9 reconna\u00eet son correspondant, pendant la frappe.</b> La reconnaissance existait, mais elle ignorait le module Contacts \u2014 l\u2019endroit m\u00eame o\u00f9 l\u2019on tient les gens qu\u2019on conna\u00eet \u2014 et ne s\u2019ex\u00e9cutait qu\u2019\u00e0 l\u2019enregistrement, dans un message, une fois l\u2019appel not\u00e9 : pendant la conversation, au seul moment o\u00f9 cela sert, l\u2019\u00e9cran ne disait rien. Trois sources sont interrog\u00e9es dans l\u2019ordre de leur autorit\u00e9 \u2014 une fiche contact, un appel pr\u00e9c\u00e9dent, une activit\u00e9 \u2014 et le r\u00e9sultat s\u2019affiche sous le champ avec le nombre d\u2019appels pass\u00e9s et l\u2019objet du dernier. Un lien reprend les informations dans les champs <b>vides</b> seulement, un autre ouvre la fiche du contact. Au passage, un d\u00e9faut plus ancien : la mise au format des num\u00e9ros attendait douze chiffres apr\u00e8s \u00ab 0033 \u00bb, l\u00e0 o\u00f9 un num\u00e9ro fran\u00e7ais en compte treize. \u00ab 0033 4 72 00 11 22 \u00bb n\u2019\u00e9tait donc jamais reconnu comme \u00ab 04 72 00 11 22 \u00bb \u2014 ni ici, ni dans l\u2019historique des appels."],
+  ["1.14-public","<b>Le bandeau d\u2019une fiche porte le libell\u00e9 ET la r\u00e9f\u00e9rence.</b> Il n\u2019affichait que la r\u00e9f\u00e9rence quand elle existait, et le libell\u00e9 \u00e0 d\u00e9faut : deux fiches du m\u00eame lot se ressemblaient trait pour trait. Le libell\u00e9 vient d\u2019abord, c\u2019est ce qui se reconna\u00eet ; la r\u00e9f\u00e9rence suit."],
+  ["1.13.1-public","<b>Correctif : les listes sur mesure \u00e9taient perdues \u00e0 la relecture.</b> Une liste cr\u00e9\u00e9e \u00e0 la vol\u00e9e par \u00ab \uff0b Ajouter \u00e0 la liste \u00bb, par le bouton \u00ab Nouvelle liste \u00bb ou par une configuration import\u00e9e portait un nom que le code ne conna\u00eet pas. Elle \u00e9tait bien \u00e9crite dans le fichier, mais la fonction de relecture, qui part d\u2019une structure vierge et ne recopie que les cl\u00e9s connues, la jetait \u00e0 chaque ouverture. Le d\u00e9faut se refermait sur lui-m\u00eame : le menu d\u00e9roulant recr\u00e9ait aussit\u00f4t la cl\u00e9 <b>vide</b>, et l\u2019enregistrement suivant \u00e9crasait les valeurs pour de bon. Les listes de valeurs sont d\u00e9sormais conserv\u00e9es quel que soit leur nom, et afficher un menu ne cr\u00e9e plus rien."],
+  ["1.13-public","<b>Toute t\u00e2che na\u00eet qualifi\u00e9e.</b> La fen\u00eatre \u00ab Action termin\u00e9e \u00bb est le chemin par lequel une suite na\u00eet le plus souvent \u2014 on solde une action et l\u2019on encha\u00eene \u2014 et elle ne demandait ni la nature de la date ni la charge. Les t\u00e2ches arrivaient donc non qualifi\u00e9es, c\u2019est-\u00e0-dire trait\u00e9es comme des engagements, et le calcul de charge n\u2019avait plus grand-chose \u00e0 \u00e9taler. Les deux r\u00e9glages y figurent d\u00e9sormais, comme sur la fiche. M\u00eame correction pour les \u00e9tapes d\u2019une id\u00e9e cristallis\u00e9e, qui sont des \u00e9tapes de plan et non des engagements."],
   ["1.12-public","<b>Calcul de charge.</b> Depuis \u00ab En attente \u00bb, l\u2019outil mesure ce que p\u00e8sent vos t\u00e2ches sur les prochains jours ouvr\u00e9s et propose d\u2019\u00e9taler les <b>rappels</b> sur des journ\u00e9es tenables. Un engagement n\u2019est jamais d\u00e9plac\u00e9, ni une date non qualifi\u00e9e ; un rappel ne recule jamais vers le pass\u00e9 et ne se rapproche jamais. La capacit\u00e9 n\u2019est pas devin\u00e9e mais <b>mesur\u00e9e sur votre historique</b> \u2014 m\u00e9diane du temps r\u00e9ellement imput\u00e9 par jour ouvr\u00e9, \u00e9v\u00e9nements d\u00e9j\u00e0 pos\u00e9s d\u00e9duits. Le co\u00fbt d\u2019une t\u00e2che se donne par paliers (court, moyen, long), param\u00e9trables dans Options \u203a Organisation. Rien n\u2019est \u00e9crit sans que vous cochiez, et la date initiale est conserv\u00e9e. Si les seuls engagements font d\u00e9border une journ\u00e9e, l\u2019\u00e9cran le dit et ne propose rien : il ne choisit pas lequel de vos engagements sera tenu."],
   ["1.11-public","<b>Une date de t\u00e2che dit enfin ce qu\u2019elle veut dire.</b> Le champ \u00e9ch\u00e9ance portait deux choses incompatibles : \u00ab reviens l\u00e0-dessus le 15 \u00bb et \u00ab \u00e7a doit \u00eatre fait avant le 15 \u00bb. On \u00e9crivait une date dans les deux cas faute d\u2019autre champ, et cinquante t\u00e2ches tombaient le m\u00eame jour, toutes en rouge, dont trois comptaient. Chaque date se qualifie d\u00e9sormais : <b>\u00e0 faire avant</b> (un engagement) ou <b>\u00e0 revoir le</b> (un rappel qu\u2019on se pose). Un rappel dont le jour est pass\u00e9 n\u2019est plus compt\u00e9 en retard \u2014 personne n\u2019avait rien promis \u2014 et le rouge redevient le signe de ce qui engage. L\u2019\u00e9cran \u00ab En attente \u00bb s\u00e9pare les deux, et propose de qualifier les dates existantes en bloc."],
   ["1.10-public","<b>L\u2019exemple de cl\u00e9 se calcule sur vos donn\u00e9es</b> au lieu d\u2019\u00eatre \u00e9crit dans l\u2019aide. Le r\u00e9glage \u00ab comment la comparer \u00bb montre d\u00e9sormais une cl\u00e9 r\u00e9elle de la cat\u00e9gorie et ce que le mode choisi en fait \u2014 et surtout, il compte les <b>doublons que ce mode cr\u00e9erait</b> et les cl\u00e9s qu\u2019il r\u00e9duirait \u00e0 rien. C\u2019est le point qu\u2019aucune explication ne remplace : \u00ab chiffres seuls \u00bb confond deux r\u00e9f\u00e9rences qui ne diff\u00e8rent que par une lettre, et l\u2019on ne s\u2019en apercevait qu\u2019au moment o\u00f9 un dossier disparaissait d\u2019un import. Au passage, un terme propre \u00e0 une entreprise s\u2019\u00e9tait gliss\u00e9 dans cette aide : il n\u2019y est plus."],
@@ -11010,7 +11148,9 @@ function convertirIdeeU(id,cle){
     var d=new Date(base.getTime()); d.setDate(d.getDate()+k);
     D.notes.push({id:uid(),date:auj(),heure:hNow(),type:"",
       chantier_id:c.id,rubrique_id:"",chantier_ref:refDossier(c),
-      contenu:"",duree:0,suite:{texte:t,echeance:iso(d),fait:false}});
+      /* des etapes de plan, pas des engagements : elles glissent si la semaine est pleine */
+      contenu:"",duree:0,suite:{texte:t,echeance:iso(d),fait:false,
+        nature:"rappel",cout:"",ech_origine:"",reports_auto:0}});
   });
   u.statut="convertie"; u.activite_id=c.id;
   fermerModale(); modifie(); rendre();
@@ -11128,6 +11268,9 @@ document.addEventListener("click",function(e){
     return;
   }
   if((el=t.closest("[data-fait]"))){ cloreSuite(el.dataset.fait); return }
+  if((el=t.closest("[data-reco-contact]"))){
+    editerContact(el.getAttribute("data-reco-contact")); return;
+  }
   if((el=t.closest("[data-impcat]"))){
     catImportActive=el.getAttribute("data-impcat"); fermerModale();
     if(fichierImportEnAttente){ lireClasseurPour(fichierImportEnAttente); fichierImportEnAttente=null }
@@ -11495,6 +11638,7 @@ document.addEventListener("click",function(e){
     else if(a==="retour-donnees"){ vueActive="donnees"; rendre() }
     else if(a==="liste-neuve"){ creerListe() }
     else if(a==="jeu-neuf"){ creerJeuStatuts() }
+    else if(a==="reco-reprendre"){ reprendreReco() }
     else if(a==="qualifier"){ ecranQualifier() }
     else if(a==="charge"){ ecranCharge() }
     else if(a==="chg-tout"||a==="chg-rien"){
@@ -11669,6 +11813,9 @@ document.addEventListener("click",function(e){
 });
 document.addEventListener("input",function(e){
   var t=e.target;
+  /* pendant la frappe, et non a la sortie du champ : c'est au moment ou l'on
+     compose le numero que savoir qui appelle sert a quelque chose. */
+  if(t.id==="apTel"){ majRecoTel(); return }
   if(t.id==="dureeLibre"){
     dureeChoisie=Math.max(0,+t.value||0);
     Array.prototype.forEach.call(document.querySelectorAll(".puce[data-duree]"),function(x){
@@ -11837,7 +11984,10 @@ document.addEventListener("change",function(e){
     modifieMenu(); ouvrirPause(); return;
   }
   if(t.tagName==="SELECT" && t.dataset.liste){
-    var cle=t.dataset.liste, l=D.parametres[cle]||(D.parametres[cle]=[]);
+    /* lire ne cree plus la cle : un menu affiche suffisait a inscrire une liste vide
+       dans les donnees, qui reapparaissait ensuite dans l'ecran des listes sans que
+       personne ne l'ait demandee. On ne cree qu'au moment d'ajouter. */
+    var cle=t.dataset.liste, l=D.parametres[cle]||[];
     if(t.value==="__add__"){
       var prec=t.dataset.prec||l[0]||"";
       t.value=prec;                       /* jamais « __add__ » enregistré pendant la saisie */

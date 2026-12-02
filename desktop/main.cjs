@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Stella Caltagirone — My Pilot Personal Edition
 // My Pilot Personal Edition — application de bureau.
 //
 // Le serveur Node du projet tourne dans l'application, avec sa base SQLite dans le dossier

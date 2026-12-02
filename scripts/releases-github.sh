@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Stella Caltagirone — My Pilot Personal Edition
 # Crée sur GitHub les releases qui manquent, une par version du CHANGELOG.
 # Le commit d'une version est « chore(release): vX » (v0.1.0 : commit fixé).
 # Chaque release reçoit l'archive du code de cette version.

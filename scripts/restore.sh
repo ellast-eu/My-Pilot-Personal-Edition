@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Stella Caltagirone — My Pilot Personal Edition
 # Restauration de la base.
 #   scripts/restore.sh replica [horodatage]   depuis la réplique distante Litestream (optionnellement à une date)
 #   scripts/restore.sh snapshot FICHIER.db   depuis un instantané local (dossier snapshots du volume)

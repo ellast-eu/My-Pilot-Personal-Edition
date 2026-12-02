@@ -4,6 +4,21 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versionnage :
 
 ## [Non publié]
 
+## [0.22.0] - 2026-12-02
+
+### Modifications
+- **Licence : GNU GPL v3 ou ultérieure** (`GPL-3.0-or-later`), comme My Pilot Professional Edition. Texte intégral dans `LICENSE` ; licence déclarée dans `desktop/package.json` (paquets `.deb` et `.exe`) et `server/package.json` ; avis court (`SPDX-License-Identifier`) en tête des fichiers sources ; en-tête du pilotage généré au nom de la perso ; section Licence du README.
+- **Base My Pilot Pro 1.16-public** (au lieu de 1.12-public). Ce que la pro apporte : une tâche est qualifiée (engagement ou rappel) d'où qu'elle vienne, y compris depuis « Action terminée » ; les listes sur mesure sont conservées ; bandeau des fiches ; numéros de téléphone reconnus (préfixe 0033 compris) ; saisie en cours préservée quand l'écran se redessine.
+  - `scripts/build_pilot.py` : 53 patchs, appliqués l'un après l'autre sans échec ni doublon (ancres en `.*?` : 19 lignes au plus) ; aucune dépendance de la couche perso disparue.
+
+## [0.21.0] - 2026-11-24
+
+### Ajouts
+- **Application Android** (`android/`, APK construit par `android/build.sh` avec les outils Android de Debian, sans Android Studio ni Gradle) : l'interface de votre serveur en plein écran, avec la page de connexion et la session de 30 jours. Adresse du serveur demandée au premier lancement ; exports (JSON, CSV, idées du Cristallisoir) enregistrés là où Android le propose ; imports par le sélecteur de fichiers ; bouton Retour qui ferme d'abord la fenêtre ouverte ; liens extérieurs ouverts dans le navigateur. Android 6 minimum. Pas d'espaces partagés ni de travail hors ligne (voir la v2 envisagée : application autonome).
+
+### Corrections
+- **Exports au nom de la perso** : les fichiers exportés s'appelaient `mypilot-pro-…` et leur en-tête annonçait « My Pilot Professional Edition » ; l'export des vérifications (CSV), propre à la pro, est retiré.
+
 ## [0.20.0] - 2026-11-23
 
 ### Modifications
