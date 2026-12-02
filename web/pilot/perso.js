@@ -691,7 +691,7 @@ window.persoBlocPartage=function(){
     +'<button class="b creux" data-pt="rejoindre">Rejoindre un espace</button>'
     +(st.espaces.length?'<button class="b creux" data-pt="sync">Synchroniser les espaces</button>':"")
   +'</div>'
-  +(st.espaces.length&&SyncDist.plateforme!=="android"?'<div class="ligne" style="margin-top:10px"><label style="font-size:13.5px;display:flex;gap:6px;align-items:center">'
+  +(st.espaces.length?'<div class="ligne" style="margin-top:10px"><label style="font-size:13.5px;display:flex;gap:6px;align-items:center">'
     +'<input type="checkbox" id="ptNotif"'+(st.notifications&&st.notifications.systeme===false?"":" checked")+'> '
     +'Notification du système quand un membre partage, modifie ou cristallise une idée (application en arrière-plan)</label></div>':"")
   +'<div class="note-aide">Un espace partagé est hébergé par votre serveur et chiffré de bout en bout : le serveur ne voit que des fiches illisibles. '
@@ -1495,6 +1495,20 @@ function notifier(titre,corps,cible){
 }
 setTimeout(suivreVeilles,2500);
 setInterval(suivreVeilles,10000);
+/* Android 13+ : la permission des notifications se demande l'application ouverte (une boîte de dialogue
+   du système), pas au moment de notifier, en arrière-plan. Une fois par lancement, et seulement s'il y a
+   de quoi notifier : un espace partagé, ou une veille qui prévient à chaque fiche. */
+var notifDemandee=false;
+function demanderNotifAndroid(){
+  if(notifDemandee || SyncDist.plateforme!=="android" || !window.Notification || Notification.permission!=="default") return;
+  if(document.hidden || !document.hasFocus() || ($("#modale") && $("#modale").open)) return;
+  var parEspaces=Partage.st && Partage.st.espaces && Partage.st.espaces.length && !(Partage.st.notifications && Partage.st.notifications.systeme===false);
+  var parVeilles=VE.doc && (VE.doc.veilles||[]).some(function(v){ return v && v.actif && (!v.sortie || v.sortie.notifier!==false) });
+  if(!parEspaces && !parVeilles) return;
+  notifDemandee=true;
+  Notification.requestPermission();
+}
+setInterval(demanderNotifAndroid,15000);
 
 window.persoBlocIdees=function(){
   var st=Idees.claude;

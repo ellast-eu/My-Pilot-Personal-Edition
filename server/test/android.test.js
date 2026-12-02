@@ -12,6 +12,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { DatabaseSync as NodeDb } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
+import http from 'node:http';
 
 const ICI = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.join(ICI, '..', 'src');
@@ -25,7 +26,7 @@ before(async () => {
   dossier = fs.mkdtempSync(path.join(os.tmpdir(), 'android-'));
   const srv = path.join(dossier, 'server'), ven = path.join(dossier, 'vendor');
   fs.mkdirSync(srv); fs.mkdirSync(ven);
-  for (const f of ['db.js', 'sync.js', 'fusion.js', 'espaces.js']) fs.copyFileSync(path.join(SRC, f), path.join(srv, f));
+  for (const f of ['db.js', 'sync.js', 'fusion.js', 'espaces.js', 'veilles.js', 'settings.js']) fs.copyFileSync(path.join(SRC, f), path.join(srv, f));
   for (const f of ['plateforme.js', 'chiffre.js']) fs.copyFileSync(path.join(ANDROID, f), path.join(srv, f));
   fs.copyFileSync(path.join(ANDROID, 'vendor', 'noble.js'), path.join(ven, 'noble.js'));
   base = new NodeDb(':memory:');
@@ -35,12 +36,25 @@ before(async () => {
     query(sql) { try { return JSON.stringify({ lignes: base.prepare(sql).all() }); } catch (e) { return JSON.stringify({ erreur: e.message }); } },
     run(sql) { try { const r = base.prepare(sql).run(); return JSON.stringify({ changes: Number(r.changes), lastInsertRowid: Number(r.lastInsertRowid) }); } catch (e) { return JSON.stringify({ erreur: e.message }); } },
   };
+  // même contrat que MainActivity.PontReseau.brute : la requête faite par Node (réseau local compris
+  // quand reseauLocal), réponse par __mpBrutRetour ; seul https est accepté, comme sur le téléphone,
+  // sauf pour ce banc (http local)
+  const nodePf = await import('../src/plateforme.js');
+  globalThis.MPNet = {
+    brute(id, methode, url, entetes, corps, reseauLocal, maxOctets, delai) {
+      nodePf.requeteHttp(url, { methode, entetes: JSON.parse(entetes), corps: corps || undefined, reseauLocal, maxOctets, delai })
+        .then(r => globalThis.__mpBrutRetour(id, r.status, r.location, r.texte, null, null),
+              e => globalThis.__mpBrutRetour(id, 0, '', '', e.code || 'reseau', e.message));
+    },
+  };
   mod = {
     plateforme: await import(path.join(dossier, 'server', 'plateforme.js')),
     db: await import(path.join(dossier, 'server', 'db.js')),
     sync: await import(path.join(dossier, 'server', 'sync.js')),
     espaces: await import(path.join(dossier, 'server', 'espaces.js')),
     chiffre: await import(path.join(dossier, 'server', 'chiffre.js')),
+    veilles: await import(path.join(dossier, 'server', 'veilles.js')),
+    settings: await import(path.join(dossier, 'server', 'settings.js')),
   };
   const { createApp } = await import('../src/server.js');
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-'));
@@ -51,7 +65,7 @@ before(async () => {
 
 after(() => {
   hub?.server.close(); hub?.store.close();
-  delete globalThis.MPSql;
+  delete globalThis.MPSql; delete globalThis.MPNet;
   fs.rmSync(dossier, { recursive: true, force: true });
 });
 
@@ -170,4 +184,45 @@ test('android : espace partagé entre le téléphone et l\'ordinateur d\'une aut
   } finally {
     espT.stop(); paul.server.close(); paul.store.close();
   }
+});
+
+test('android : une veille exécutée par le téléphone (veilles.js tel quel, réseau par le pont)', async () => {
+  const RSS = '<?xml version="1.0"?><rss version="2.0"><channel><title>Flux</title>'
+    + '<item><title>Faille OpenSSH</title><link>https://ex.org/1</link><guid>g1</guid><pubDate>' + new Date().toUTCString() + '</pubDate></item>'
+    + '<item><title>Recette de crêpes</title><link>https://ex.org/2</link><guid>g2</guid><pubDate>' + new Date().toUTCString() + '</pubDate></item>'
+    + '</channel></rss>';
+  const flux = http.createServer((q, r) => {
+    if (q.url === '/ancien') { r.writeHead(301, { Location: '/rss' }); r.end(); return; }
+    r.writeHead(200, { 'content-type': 'application/rss+xml' }); r.end(RSS);
+  });
+  await new Promise(r => flux.listen(0, '127.0.0.1', r));
+  const url = `http://127.0.0.1:${flux.address().port}`;
+  try {
+    const { Store } = mod.db, { Veilles } = mod.veilles;
+    // réseau local refusé par défaut, comme sur le serveur
+    await assert.rejects(mod.veilles.telecharger(url + '/rss'), e => e.code === 'prive');
+    const store = new Store('android.db');
+    const vl = new Veilles(store, { mode: 'application', reseauLocal: true });
+    assert.equal(vl.moi(), 'appareil:' + store.deviceId);
+    const v = { id: 'vt1', nom: 'Sécurité', actif: true, executeur: vl.moi(), sources: [{ url: url + '/ancien' }],
+      filtres: { inclure: 'faille' }, rythme: { type: 'heures', n: 6 }, sortie: { notifier: true } };
+    store.putRecord('veilles', 'veilles', v.id, v);
+    const r = await vl.executer(v);
+    assert.equal(r.nouveaux.length, 1, 'redirection suivie, filtre appliqué');
+    assert.equal(r.nouveaux[0].titre, 'Faille OpenSSH');
+    assert.match(r.nouveaux[0].k, /^k[0-9a-f]{16}$/);
+    const doc = store.getDoc('veilles').data;
+    assert.equal(doc.fiches.length, 1);
+    assert.equal(doc.fiches[0].par, vl.moi());
+    // même clé d'élément que sur l'ordinateur : pas de doublon d'un appareil à l'autre
+    const nodeV = await import('../src/veilles.js');
+    assert.equal(r.nouveaux[0].k, nodeV.cleItem({ guid: 'g1' }));
+    // second passage : rien de nouveau
+    assert.equal((await vl.executer(v)).nouveaux.length, 0);
+    // réglages : identifiants France Travail enregistrés sur le téléphone
+    const st = new mod.settings.Settings(store, { mode: 'application' });
+    st.update({ ft_client_id: 'mon-id' });
+    assert.equal(st.get('ft_client_id'), 'mon-id');
+    store.close();
+  } finally { flux.close(); }
 });

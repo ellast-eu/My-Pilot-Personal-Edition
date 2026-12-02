@@ -126,5 +126,47 @@ export function sha1Hex(texte) {
   return [h0, h1, h2, h3, h4].map(v => v.toString(16).padStart(8, '0')).join('');
 }
 
-/** Nom proposé pour ce membre dans un espace partagé (modifiable dans Options, bloc Partage). */
-export const nomAppareil = () => 'Android';
+/** Nom du téléphone (modèle, d'après le navigateur intégré) : nom proposé dans un espace partagé, et
+ *  « Cet appareil (…) » dans le choix de qui exécute une veille. */
+export function nomAppareil() {
+  const m = /Android [\d.]+; ([^;)]+?)(?: Build\/|\))/.exec(globalThis.navigator?.userAgent || '');
+  const nom = m && m[1].trim();
+  return nom && nom !== 'K' ? nom : 'Android';        // « K » : modèle masqué par les Android récents
+}
+
+/* ---------- requêtes vers le web (veilles) : par le pont réseau Java ---------- */
+
+const enAttente = new Map();
+let numero = 0;
+/** Réponse de MainActivity.PontReseau.brute. */
+globalThis.__mpBrutRetour = (id, status, location, texte, code, message) => {
+  const p = enAttente.get(id); if (!p) return;
+  enAttente.delete(id);
+  if (code) p.ko(Object.assign(new Error(message || code), { code }));
+  else p.ok({ status, location: location || '', texte: texte || '' });
+};
+
+/** Adresse du réseau local, de la machine elle-même, ou réservée (même règle que la version Node.js ;
+ *  sur le téléphone, la vérification est refaite par Java sur les adresses réellement résolues). */
+export function adressePrivee(ip) {
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(ip)) {
+    const [a, b] = ip.split('.').map(Number);
+    return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31)
+      || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
+  }
+  const x = String(ip).toLowerCase();
+  if (x.startsWith('::ffff:')) return adressePrivee(x.slice(7));
+  return x === '::1' || x === '::' || x.startsWith('fc') || x.startsWith('fd') || x.startsWith('fe80');
+}
+
+/** Même contrat que la version Node.js : pas de redirection suivie, réseau local refusé, taille bornée. */
+export function requeteHttp(url, { methode = 'GET', entetes = {}, corps, delai = 30000, maxOctets = 3 * 1048576, reseauLocal = false } = {}) {
+  const net = globalThis.MPNet;
+  if (!net || !net.brute) return Promise.reject(Object.assign(new Error('Réseau indisponible (pont MPNet absent)'), { code: 'reseau' }));
+  const id = ++numero;
+  return new Promise((ok, ko) => {
+    enAttente.set(id, { ok, ko });
+    try { net.brute(id, methode, String(url), JSON.stringify(entetes || {}), typeof corps === 'string' ? corps : '', !!reseauLocal, maxOctets, delai); }
+    catch (e) { enAttente.delete(id); ko(Object.assign(new Error('Site injoignable'), { code: 'reseau' })); }
+  });
+}

@@ -124,13 +124,15 @@ Protections de l'application :
 
 `android/` contient l'application Android complète, comme l'application de bureau : **l'interface est embarquée** (pilotage, aide, Cristallisoir), **les données sont sur le téléphone** (base SQLite), l'application **fonctionne sans réseau** et **se synchronise avec votre serveur** par le jeton, exactement comme un ordinateur.
 
-Comment : l'application de bureau lance un serveur Node.js local ; Android ne sait pas exécuter Node.js. L'APK embarque donc le code du serveur lui-même — `server/src/db.js`, `sync.js`, `fusion.js`, `espaces.js`, sans copie ni réécriture — exécuté dans la page par `android/web/serveur-local.js`. Seul ce qui dépend de la plateforme change : `plateforme.js` (base SQLite du téléphone, par un pont Java) et `chiffre.js` ont une variante Android. Synchronisation, espaces et Claude passent par le pont réseau Java.
+Comment : l'application de bureau lance un serveur Node.js local ; Android ne sait pas exécuter Node.js. L'APK embarque donc le code du serveur lui-même — `server/src/db.js`, `sync.js`, `fusion.js`, `espaces.js`, `veilles.js`, `settings.js`, sans copie ni réécriture — exécuté dans la page par `android/web/serveur-local.js`. Seul ce qui dépend de la plateforme change : `plateforme.js` (base SQLite du téléphone, par un pont Java) et `chiffre.js` ont une variante Android. Synchronisation, espaces, veilles et Claude passent par le pont réseau Java ; les notifications, par un pont vers celles du système.
 
 - **Premier lancement** : l'application s'ouvre vide, sans rien demander. Pour retrouver vos données : Options › Fichier › Synchronisation › Configurer, puis l'adresse du serveur (la racine, `https://…`) et le jeton (`SYNC_TOKEN`). Tout arrive à la première synchronisation.
 - **Hors ligne** : on travaille normalement ; ce qui a été modifié part au retour du réseau (toutes les 30 s, après chaque modification, et au retour dans l'application). Fusion champ par champ et journal des conflits, comme sur l'ordinateur.
 - **Espaces partagés** : comme sur l'ordinateur — créer, inviter, rejoindre, « mon autre appareil ». `espaces.js` du serveur s'exécute tel quel ; seul le chiffrement a sa variante Android (`android/web/chiffre.js`, bibliothèques noble, licence MIT), aux formats identiques : un espace chiffré par le téléphone s'ouvre sur l'ordinateur, et inversement.
 - **Claude** : Claude Code ne fonctionne pas sur Android ; les demandes partent vers votre serveur, qui les exécute avec votre abonnement, avec le même jeton que la synchronisation. Il faut un serveur en **0.24 ou plus récent** (le jeton n'y ouvre que `/api/claude` et `/api/claude/status`, en plus de la synchronisation).
-- **Pas sur Android** : exécution des veilles (le serveur les exécute ; leurs fiches arrivent par la synchronisation), instantanés de la base (export JSON et copie sur le serveur à la place), notifications du système.
+- **Veilles** : le téléphone peut en exécuter (« Cet appareil (modèle) » dans la fenêtre de la veille), quand l'application tourne ; `veilles.js` du serveur s'exécute tel quel, ses requêtes passent par le pont réseau Java, qui refuse le réseau local et n'accepte que `https://`. Les opérations par Claude passent par votre serveur. Les identifiants France Travail se saisissent dans Options › Réglages. Pour une veille qui doit tourner même téléphone éteint, choisir le serveur.
+- **Notifications** : nouveautés des espaces partagés et fiches de veille, quand l'application est en arrière-plan ; les toucher ouvre l'onglet concerné. Android 13+ demande l'autorisation une fois, application ouverte, dès qu'il y a de quoi notifier. Elles viennent de l'application elle-même : tant qu'Android la garde en mémoire, pas après qu'il l'a fermée.
+- **Pas sur Android** : instantanés de la base (export JSON et copie sur le serveur à la place).
 - Exports : Android demande où enregistrer le fichier. Imports : sélecteur de fichiers du système. Bouton Retour : ferme d'abord la fenêtre ouverte. Liens extérieurs : dans le navigateur.
 - Android 6 minimum. Installation hors Play Store : autoriser « Installer des applications inconnues » pour l'application qui ouvre l'APK.
 
@@ -230,13 +232,11 @@ Onglet **Veilles** :
 
 Une veille est exécutée par l'instance choisie dans sa fenêtre :
 - **le serveur**, qui tourne même quand vos appareils sont éteints ;
-- **un appareil**, seulement quand l'application y est ouverte.
+- **un appareil** (ordinateur ou téléphone), seulement quand l'application y est ouverte.
 
 Les flux du réseau local sont refusés par défaut : `VEILLES_RESEAU_LOCAL=1` dans le `.env` (ou dans l'environnement de l'application) pour les autoriser.
 
-Prochaines étapes, détaillées dans [docs/INCUBATION.md](docs/INCUBATION.md) :
-- opérations par Claude : notation, résumés, synthèse ;
-- sources spécialisées : NVD, CISA KEV, France Travail.
+Sources : flux RSS et Atom, CISA KEV (failles exploitées), NVD (CVE récentes, filtre de score CVSS), offres France Travail (identifiants gratuits sur francetravail.io, dans Options › Réglages). Claude peut noter, résumer, proposer une action et faire la synthèse de chaque fiche, dans un plafond d'appels quotidien, et poser des questions de révision chaque semaine. Historique et choix : [docs/INCUBATION.md](docs/INCUBATION.md).
 
 ## Sauvegardes
 

@@ -8,11 +8,17 @@
 // Espaces partagés : espaces.js du serveur, tel quel, avec chiffre.js en variante Android (mêmes
 // formats : un espace chiffré ici s'ouvre sur l'ordinateur, et inversement).
 // Claude : relayé vers votre serveur (même jeton que la synchronisation).
-// Absent sur Android, et dit comme tel à l'interface : exécution des veilles (le serveur s'en charge),
-// instantanés de la base (l'export JSON les remplace).
+// Veilles : veilles.js du serveur, tel quel ; le téléphone exécute celles qui lui sont attribuées
+// (« Cet appareil »), quand l'application tourne. Requêtes vers le web par le pont réseau Java, qui
+// refuse le réseau local et n'accepte que https. Opérations par Claude : par votre serveur.
+// Réglages : seulement les identifiants France Travail (pour les veilles d'offres exécutées ici).
+// Absent sur Android, et dit comme tel à l'interface : instantanés de la base (l'export JSON les remplace).
 import { Store } from './server/db.js';
 import { SyncEngine } from './server/sync.js';
 import { Espaces } from './server/espaces.js';
+import { Veilles, opsClaude } from './server/veilles.js';
+import { Settings } from './server/settings.js';
+import { nomAppareil } from './server/plateforme.js';
 
 const DOC_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;     // comme server.js
 
@@ -22,6 +28,21 @@ function demarrer() {
   // les espaces se créent chez le serveur de synchronisation privée, comme depuis l'application de bureau
   const espaces = new Espaces(store, { configPrivee: () => sync.config(), log: m => console.log('[espaces]', m) }).start();
   const version = window.MP_VERSION || '?';
+  // réglages modifiables ici : ceux des veilles d'offres (le reste concerne le serveur ou l'ordinateur)
+  const REGLAGES = new Set(['ft_client_id', 'ft_client_secret']);
+  const settings = new Settings(store, { mode: 'application' });
+  const reglages = () => settings.describe().filter(x => REGLAGES.has(x.key));
+  // Claude pour les veilles : la même demande que l'interface, relayée vers votre serveur
+  const claudeRelais = {
+    status: async () => (await claude('status', 'GET')).body,
+    ask: async corps => {
+      const r = await claude('', 'POST', corps);
+      if (r.status === 200) return r.body;
+      throw Object.assign(new Error((r.body && r.body.message) || 'Claude : erreur ' + r.status), { code: (r.body && r.body.error) || 'cli_error' });
+    },
+  };
+  const veilles = new Veilles(store, { mode: 'application', reseauLocal: false, claude: claudeRelais,
+    reglage: k => settings.get(k), log: m => console.log('[veilles]', m) }).start();
 
   const rep = (status, body) => ({ status, body });
   const erreur = (status, code, message) => rep(status, { error: code, message });
@@ -77,16 +98,22 @@ function demarrer() {
       if (!parts[1]) return absent('Ce téléphone n\'est pas un serveur de synchronisation');
     }
 
-    if (parts[0] === 'settings') {
+    if (parts[0] === 'settings' && !parts[1]) {
       if (m === 'GET') return rep(200, {
-        mode: 'application', items: [],
+        mode: 'application', items: reglages(),
         readonly: [
           { label: 'Données', value: 'base de l\'application, sur ce téléphone' },
           { label: 'Synchronisation', value: 'Options › Fichier, bloc Synchronisation : adresse de votre serveur et jeton' },
           { label: 'Claude', value: 'par votre serveur (jeton de synchronisation)' },
         ],
       });
-      return erreur(400, 'bad_request', 'Pas de réglages à modifier sur Android : la synchronisation se règle dans son bloc.');
+      if (m === 'PUT') {
+        const b = corps || {};
+        const autre = Object.keys(b).find(k => !REGLAGES.has(k));
+        if (autre) return erreur(400, 'bad_request', 'Réglage non modifiable sur Android : ' + autre);
+        try { settings.update(b); } catch (e) { return erreur(400, e.code || 'bad_request', e.message); }
+        return rep(200, { items: reglages(), auth: false });
+      }
     }
 
     if (parts[0] === 'backup') {
@@ -98,11 +125,7 @@ function demarrer() {
 
     if (parts[0] === 'claude') return claude(parts[1] === 'status' ? 'status' : '', m, corps);
 
-    if (parts[0] === 'veilles') {
-      if (parts[1] === 'info' && m === 'GET') return rep(200, { executeur: 'serveur', mode: 'android', appareil: 'Android' });
-      return erreur(503, 'android', 'Sur Android, les veilles sont exécutées par le serveur : leurs fiches arrivent ici par la synchronisation. '
-        + 'Les essais se font depuis le serveur ou l\'application de bureau.');
-    }
+    if (parts[0] === 'veilles') return apiVeilles(parts, m, corps || {});
 
     if (parts[0] === 'partage') return partage(parts.slice(1), m, q, corps || {});
     if (parts[0] === 'changelog') return rep(200, '');
@@ -133,6 +156,34 @@ function demarrer() {
     if (r.status === 401) return indispo('serveur_ancien', 'Votre serveur refuse le jeton pour Claude : mettez-le à jour (version 0.24 ou plus récente).');
     if (etat && r.ok && b) return rep(200, { ...b, via: 'serveur' });
     return rep(r.status, b || { error: 'http_' + r.status, message: 'Le serveur a répondu ' + r.status });
+  }
+
+  /** Veilles : mêmes routes et mêmes réponses que server.js. */
+  async function apiVeilles(parts, m, b) {
+    const ko = e => erreur(e.code === 'bad_request' || e.code === 'bad_url' ? 400 : 502, e.code || 'veille', e.message);
+    if (parts[1] === 'info' && m === 'GET') return rep(200, { ...veilles.info(), appareil: nomAppareil() });
+    if (parts[1] === 'flux' && m === 'POST') {
+      try {
+        const f = await veilles.lireSource(b.source || { type: 'rss', url: String(b.url || '') });
+        return rep(200, { titre: f.titre, nombre: f.items.length, items: f.items.slice(0, 5) });
+      } catch (e) { return ko(e); }
+    }
+    if (parts[1] === 'essai' && m === 'POST') {
+      try {
+        const r = await veilles.collecter(b.veille || {}, { essai: true });
+        if (b.avecClaude && opsClaude(b.veille || {})) {
+          const cl = await veilles.traiterParClaude(b.veille, r.nouveaux.slice(0, 10), { compter: false });
+          return rep(200, { ...r, nouveaux: cl.items, synthese: cl.synthese, claude: cl.info, ecartesNote: cl.ecartesNote || 0 });
+        }
+        return rep(200, r);
+      } catch (e) { return ko(e); }
+    }
+    if (parts[1] && parts[2] === 'executer' && m === 'POST') {
+      const v = (veilles.donnees().veilles || []).find(x => x && x.id === parts[1]);
+      if (!v) return absent('Veille inconnue (enregistrez-la d\'abord)');
+      try { const r = await veilles.executer(v); return rep(200, { ...r, fiche: r.fiche && r.fiche.id }); } catch (e) { return ko(e); }
+    }
+    return absent('Route inconnue');
   }
 
   /** Espaces partagés : mêmes routes que server.js (apiPartage), même traduction des erreurs. */
@@ -170,7 +221,7 @@ function demarrer() {
     }
   }
 
-  window.__mpServeur = { traiter: traiterSur, store, sync, espaces };
+  window.__mpServeur = { traiter: traiterSur, store, sync, espaces, veilles, settings };
   return window.__mpServeur;
 }
 

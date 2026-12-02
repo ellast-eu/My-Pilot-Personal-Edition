@@ -1,8 +1,8 @@
 # Incubation — proposition
 
-Statut : **en cours sous le nom « Veilles »**. 0.11 : socle sans Claude, livré (onglet Veilles, flux RSS/Atom, filtres, rythme, exécutant au choix entre le serveur et un appareil, essai à blanc, fiches, notifications, vers Idées/Activités). 0.12 : opérations Claude, livrées (note et seuil, résumés, actions proposées, synthèse, consigne, modèle, plafond quotidien). 0.13 : sources spécialisées (CISA KEV, NVD, France Travail), filtres score CVSS et contrats, questions de révision hebdomadaires, modèles Offres d'emploi / Failles exploitées / CVE critiques — livrées. Le découpage proposé est entièrement réalisé.
+Statut : **en cours sous le nom « Veilles »**. 0.11 : socle sans Claude, livré (onglet Veilles, flux RSS/Atom, filtres, rythme, exécutant au choix entre le serveur et un appareil, essai à blanc, fiches, notifications, vers Idées/Activités). 0.12 : opérations Claude, livrées (note et seuil, résumés, actions proposées, synthèse, consigne, modèle, plafond quotidien). 0.13 : sources spécialisées (CISA KEV, NVD, France Travail), filtres score CVSS et contrats, questions de révision hebdomadaires, modèles Offres d'emploi / Failles exploitées / CVE critiques — livrées. Le découpage proposé est entièrement réalisé. 0.25 : le téléphone peut aussi exécuter une veille, et ses fiches arrivent en notification sur Android.
 
-Décisions : nom « Veilles » ; chaque veille est exécutée, au choix, par le serveur ou par une application de bureau donnée.
+Décisions : nom « Veilles » ; chaque veille est exécutée, au choix, par le serveur ou par un appareil donné (application de bureau, ou téléphone depuis la 0.25).
 
 Objectif : une section **Incubation** qui produit chaque jour une fiche courte par sujet, lisible en 3 minutes et reliée au reste de l'application. Ce qui mérite d'être retenu devient une idée, une activité ou une candidature.
 
