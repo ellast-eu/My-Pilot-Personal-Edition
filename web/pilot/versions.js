@@ -6,6 +6,7 @@
  * Une ligne par version, de la plus récente à la plus ancienne ; le détail est dans CHANGELOG.md.
  */
 window.persoVersions=[
+ ["0.24.1","Compteur de traitement de nouveau masqué (réglage renommé dans la pro)."],
  ["0.24.0","Android : espaces partagés (chiffrement compatible avec l'ordinateur) et Claude par votre serveur."],
  ["0.23.0","Application Android complète : interface embarquée, données sur le téléphone, travail hors ligne, synchronisation avec votre serveur comme un ordinateur."],
  ["0.22.0","Base My Pilot Pro 1.16-public. Licence GNU GPL v3 ou ultérieure, comme la pro."],
